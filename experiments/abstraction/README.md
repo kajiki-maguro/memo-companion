@@ -28,3 +28,12 @@ SAKURA_AI_ENGINE_MODEL=...
 
 ## 結果
 - [2026-11-15 v1](../../docs/experiments/2026-11-15-abstraction-v1.md): 9点 / 16点（わなによる減点なし）。価値観がテーマの段階で落ちる、予定と事実が混ざる、が分かった。
+- [2026-11-15 v2](../../docs/experiments/2026-11-15-abstraction-v2.md): 3回の平均 10.3点（8・11・12点）。「手を動かして没頭する」は拾えるようになった。「説明会に参加した」の誤りはダイジェストの段階で起きていた。「自分のペース」は3回とも出なかった。
+
+使ったプロンプトは、回ごとに `results/<日付>-<版>/prompts/` に写してある（`prompts/` は最新の版）。
+
+```
+# v2 の実行例（ダイジェストは v1 のものを使う）
+python experiments/abstraction/run.py --secrets <secrets.env> --digest-dir experiments/abstraction/results/2026-11-15-v1/digest --out-dir experiments/abstraction/out/v2-r1 --stage themes
+python experiments/abstraction/run.py --secrets <secrets.env> --digest-dir experiments/abstraction/results/2026-11-15-v1/digest --out-dir experiments/abstraction/out/v2-r1 --stage me
+```
