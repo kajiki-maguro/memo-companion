@@ -1,0 +1,5 @@
+# 改行は LF に固定する。さくらのレンタルサーバの CGI は CRLF だと 500 エラーになる。
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

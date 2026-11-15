@@ -1,0 +1,32 @@
+# 私的な補足（公開しない）
+*.local.md
+*.local.*
+
+# 実行時のデータ・書き出し（利用者のメモ。絶対にコミットしない）
+data/
+export/
+app/data/
+app/export/
+
+# 秘密情報
+.env
+.env.*
+secrets/
+*token*.txt
+*api_key*
+
+# python
+__pycache__/
+*.py[oc]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# node（PWA の開発で使う場合）
+node_modules/
+
+# editor / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
