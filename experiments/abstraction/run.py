@@ -36,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 DEFAULT_PERSONA = REPO / "samples" / "dummy-persona"
 OUT = HERE / "out"
+DIGEST_DIR = OUT / "digest"
 PROMPTS = HERE / "prompts"
 
 DAY_START_HOUR = 4  # 4時より前は前日の分（ADR 0002）
@@ -164,7 +165,7 @@ class Client:
             "prompt_tokens": usage.get("prompt_tokens"),
             "completion_tokens": usage.get("completion_tokens"),
         }
-        OUT.mkdir(exist_ok=True)
+        OUT.mkdir(parents=True, exist_ok=True)
         with (OUT / "requests.jsonl").open("a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(log, ensure_ascii=False) + "\n")
         print(f"  {label}: {log['seconds']}秒 / 入力 {log['prompt_tokens']} / 出力 {log['completion_tokens']} トークン")
@@ -191,7 +192,7 @@ def stage_digest(client: Client, memos: list[Memo], force: bool) -> None:
         days.setdefault(m.day, []).append(m)
     system = prompt("digest")
     for day, items in sorted(days.items()):
-        path = OUT / "digest" / f"{day.isoformat()}.md"
+        path = DIGEST_DIR / f"{day.isoformat()}.md"
         if path.exists() and not force:
             print(f"  {day}: 作成済み（とばす）")
             continue
@@ -202,11 +203,15 @@ def stage_digest(client: Client, memos: list[Memo], force: bool) -> None:
             write(path, f"# {day.isoformat()}（{weekday}）\n\n{text}")
 
 
+ID_FULLWIDTH = re.compile(r"【([ma]-\d{8}-\d{4})】")
+
+
 def read_digests() -> str:
-    files = sorted((OUT / "digest").glob("*.md"))
+    files = sorted(DIGEST_DIR.glob("*.md"))
     if not files:
-        sys.exit("先に --stage digest を実行してください")
-    return "\n\n".join(f.read_text(encoding="utf-8").strip() for f in files)
+        sys.exit(f"{DIGEST_DIR} にダイジェストがありません。先に --stage digest を実行してください")
+    text = "\n\n".join(f.read_text(encoding="utf-8").strip() for f in files)
+    return ID_FULLWIDTH.sub(r"[\1]", text)  # 【m-…】 を [m-…] にそろえる（v1 で見つかったゆれ）
 
 
 def stage_themes(client: Client, force: bool) -> None:
@@ -240,7 +245,14 @@ def main() -> None:
     ap.add_argument("--stage", choices=["digest", "themes", "me", "all"], default="all")
     ap.add_argument("--dry-run", action="store_true", help="API を呼ばず、入力の量だけ表示する")
     ap.add_argument("--force", action="store_true", help="作成済みの出力も作り直す")
+    ap.add_argument("--out-dir", type=Path, default=None, help="テーマ・自分像・requests.jsonl の出力先（既定: out/）")
+    ap.add_argument("--digest-dir", type=Path, default=None, help="ダイジェストの置き場（既定: <out-dir>/digest）")
     args = ap.parse_args()
+
+    global OUT, DIGEST_DIR
+    if args.out_dir:
+        OUT = args.out_dir.resolve()
+    DIGEST_DIR = args.digest_dir.resolve() if args.digest_dir else OUT / "digest"
 
     memos_all = parse_memos(sorted((args.persona / "memos").glob("*.md")))
     memos = [m for m in memos_all if m.author == "me"]  # AI の返事は入れない
