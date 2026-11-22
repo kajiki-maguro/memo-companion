@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "開発用の設定。アプリ本体（app/pwa/）は依存パッケージなしで動く。Playwright は E2E テストでだけ使う。",
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.js\"",
+    "test:e2e": "playwright test",
+    "test:e2e:setup": "playwright install webkit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  }
+}

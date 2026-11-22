@@ -25,6 +25,11 @@ __pycache__/
 # node（PWA の開発で使う場合）
 node_modules/
 
+# Playwright の結果
+test-results/
+playwright-report/
+blob-report/
+
 # editor / OS
 .vscode/
 .idea/

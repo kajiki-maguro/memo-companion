@@ -24,14 +24,16 @@ Cursor・Claude Code・Copilot・Codex 共通のプロジェクト指示（正�
 
 ## 言語（未確定）
 - Python（CGI、標準ライブラリのみ）が第一候補。さくらのサーバで確認して、動かない、または導入手順が3手以上増えるなら PHP にする（[ADR 0003](docs/adr/0003-server-language.md)、確認手順は [docs/spike-sakura-1h.md](docs/spike-sakura-1h.md)）。
-- 確定するまで、サーバ側のコードは書かない。
+- 確定するまで、サーバ側のコードは書かない。PWA（`app/pwa/`）は静的なファイルだけで先に作る（[ADR 0005](docs/adr/0005-pwa-first.md)、[docs/pwa.md](docs/pwa.md)）。
 
 ## ディレクトリ構造（予定）
 ```
 docs/                  # 設計・手順
 docs/adr/              # 設計判断の記録
 samples/dummy-persona/ # 検証・デモ用のダミー人物（実在の人のメモは置かない）
-app/                   # （言語確定後）サーバ側と PWA
+app/pwa/               # PWA（静的ファイルのみ。ビルドなし・依存なし）
+app/                   # （言語確定後）サーバ側
+tests/                 # 単体: npm test（依存なし）／ tests/e2e/: npm run test:e2e（Playwright。iPhone=WebKit と Android=Chrome）
 ```
 利用者のサーバ上のデータ（実行時に作られる。リポジトリには入れない）:
 ```
