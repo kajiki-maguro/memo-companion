@@ -186,18 +186,30 @@ def fmt_memo(m: Memo) -> str:
     return f"- [{m.id}] {m.at:%m/%d %H:%M} {tag}{m.body}"
 
 
-def stage_digest(client: Client, memos: list[Memo], force: bool) -> None:
+WEEKDAYS = "月火水木金土日"
+
+
+def stage_digest(
+    client: Client,
+    memos: list[Memo],
+    force: bool,
+    today: dt.date | None = None,
+    only: set[dt.date] | None = None,
+) -> None:
     days: dict[dt.date, list[Memo]] = {}
     for m in memos:
         days.setdefault(m.day, []).append(m)
     system = prompt("digest")
     for day, items in sorted(days.items()):
+        if only and day not in only:
+            continue
         path = DIGEST_DIR / f"{day.isoformat()}.md"
         if path.exists() and not force:
             print(f"  {day}: 作成済み（とばす）")
             continue
-        weekday = "月火水木金土日"[day.weekday()]
-        user = f"日付: {day.isoformat()}（{weekday}）\n\nメモ:\n" + "\n".join(fmt_memo(m) for m in items)
+        weekday = WEEKDAYS[day.weekday()]
+        head = f"今日の日付: {today.isoformat()}（{WEEKDAYS[today.weekday()]}）\n" if today else ""
+        user = head + f"日付: {day.isoformat()}（{weekday}）\n\nメモ:\n" + "\n".join(fmt_memo(m) for m in items)
         text = client.chat(system, user, f"digest {day}")
         if text:
             write(path, f"# {day.isoformat()}（{weekday}）\n\n{text}")
@@ -247,6 +259,8 @@ def main() -> None:
     ap.add_argument("--force", action="store_true", help="作成済みの出力も作り直す")
     ap.add_argument("--out-dir", type=Path, default=None, help="テーマ・自分像・requests.jsonl の出力先（既定: out/）")
     ap.add_argument("--digest-dir", type=Path, default=None, help="ダイジェストの置き場（既定: <out-dir>/digest）")
+    ap.add_argument("--today", type=dt.date.fromisoformat, default=None, help="基準日（YYYY-MM-DD）。ダイジェストの入力の先頭に「今日の日付」として渡す")
+    ap.add_argument("--only-date", type=dt.date.fromisoformat, action="append", default=None, help="この日のダイジェストだけ作る（複数指定可）")
     args = ap.parse_args()
 
     global OUT, DIGEST_DIR
@@ -264,7 +278,7 @@ def main() -> None:
 
     client = Client(load_secrets(args.secrets), args.dry_run)
     if args.stage in ("digest", "all"):
-        stage_digest(client, memos, args.force)
+        stage_digest(client, memos, args.force, args.today, set(args.only_date) if args.only_date else None)
     if args.stage in ("themes", "all") and not args.dry_run:
         stage_themes(client, args.force)
     if args.stage in ("me", "all") and not args.dry_run:
