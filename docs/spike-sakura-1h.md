@@ -11,16 +11,16 @@
 ## 確認すること
 | # | 確認 | 方法 | 結果 |
 |---|---|---|---|
-| 1 | Python 3 のバージョン | SSH で `python3 --version`、`which python3` | |
-| 2 | Python CGI が動くか | ファイルマネージャで `hello.cgi`（1行目 `#!/usr/local/bin/python3` など。LF・755）を置いて開く | |
-| 3 | CGI から AI Engine に HTTPS で送れるか | `urllib.request` で `https://api.ai.sakura.ad.jp/v1/chat/completions` に1回送る | |
-| 4 | 返事にかかる秒数と、CGI の時間制限 | 3 で時間を測る。長めの出力でタイムアウトするか見る | |
-| 5 | `sqlite3` が使えるか | `import sqlite3` | |
-| 6 | 公開フォルダの外に書き込めるか | `~/memo-companion-data/` に書く | |
-| 7 | PHP のバージョンと SQLite | 管理画面、`phpinfo()` | |
-| 8 | 導入手順の手数 | 下の「#8 の数え方」で数える。`spike.zip` を展開して `probe.cgi` がそのまま開くか（a）、`env.cgi` が開くか（b）、`fix.php` のあと `noperm.cgi` が開くか（救済策ア）を見る | Python: 手 / PHP: 手 |
-| 9 | iPhone のホーム画面から開いた PWA でログインが続くか | 静的な HTML ＋ manifest ＋ Cookie で試す | |
-| 10 | `reasoning_effort` が AI Engine で効くか | 3 で `low` と `high` を比べる | |
+| 1 | Python 3 のバージョン | SSH で `python3 --version`、`which python3` | **3.8.12**（`/usr/local/bin/python3`。FreeBSD 13.0）。3.8 はサポート終了済み（2024-10）なので、本体は 3.8 で動く書き方に縛る |
+| 2 | Python CGI が動くか | ファイルマネージャで `hello.cgi`（1行目 `#!/usr/local/bin/python3` など。LF・755）を置いて開く | **○**。環境変数 `HOME` は空。ホームは `pwd.getpwuid(os.getuid()).pw_dir` で取る |
+| 3 | CGI から AI Engine に HTTPS で送れるか | `urllib.request` で `https://api.ai.sakura.ad.jp/v1/chat/completions` に1回送る | **○**（HTTP 200 を3回）。OpenSSL は 1.0.2k と古いが通った |
+| 4 | 返事にかかる秒数と、CGI の時間制限 | 3 で時間を測る。長めの出力でタイムアウトするか見る | 短い返事 1.5秒（出力171トークン）、約2,500字の返事 7.7秒（出力1,719トークン）。7.7秒では切れなかった。**制限そのものは未測定**。数分かかる「深い相談」は CGI の1回の応答に載せない |
+| 5 | `sqlite3` が使えるか | `import sqlite3` | **○**（SQLite 3.37.2） |
+| 6 | 公開フォルダの外に書き込めるか | `~/memo-companion-data/` に書く | **○**。CGI がフォルダを作れた（700）。鍵 `secrets.env`（600）もここに置いて読めた |
+| 7 | PHP のバージョンと SQLite | 管理画面、`phpinfo()` | PHP 8.2.36。pdo_sqlite・sqlite3・curl・openssl・mbstring・json あり |
+| 8 | 導入手順の手数 | 下の「#8 の数え方」で数える。`spike.zip` を展開して `probe.cgi` がそのまま開くか（a）、`env.cgi` が開くか（b）、`fix.php` のあと `noperm.cgi` が開くか（救済策ア）を見る | **Python: 7手 / PHP: 7手**。a: zip の展開で 755 が残った（+0）。b: `#!/usr/bin/env python3` で動いた（+0）。救済策ア: `fix.php` のあと `noperm.cgi` が開いた（保険として使える） |
+| 9 | iPhone のホーム画面から開いた PWA でログインが続くか | 静的な HTML ＋ manifest ＋ Cookie で試す | 未確認（iPhone の実機がない。`docs/pwa.md`「実機で確かめること」に回す） |
+| 10 | `reasoning_effort` が AI Engine で効くか | 3 で `low` と `high` を比べる | **効く**。同じ問いで、推論テキスト 21字→775字、出力 171→399トークン、1.5→1.9秒。usage に推論トークンの内訳は出ない（`None`） |
 
 確認用のファイルは [spike/sakura-1h/](../spike/sakura-1h/README.md)。
 
@@ -45,6 +45,7 @@
 - 救済策ア（導入の画面だけ PHP、本体は Python）を認める。PHP は導入時の20行ほどにとどめ、本体のロジックは書かない。
 
 ## 判定
+- **結果（2026-11-23）: Python**。2・3 は動き、8 は Python も PHP も7手で、差は0手。
 - 2 か 3 が駄目 → PHP
 - 8 で Python が3手以上多い（a と b が両方残る＝+4）→ PHP
 - それ以外 → Python
