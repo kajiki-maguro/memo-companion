@@ -22,9 +22,9 @@ Cursor・Claude Code・Copilot・Codex 共通のプロジェクト指示（正�
 7. **CRON を利用者に設定させない**。まとめ処理はアプリを開いたときに行う。
 8. **安全な既定値**: HTTPS 必須、データと API キーは公開フォルダの外、ログインは端末ごとに取り消せる長期トークン。
 
-## 言語（未確定）
-- Python（CGI、標準ライブラリのみ）が第一候補。さくらのサーバで確認して、動かない、または導入手順が3手以上増えるなら PHP にする（[ADR 0003](docs/adr/0003-server-language.md)、確認手順は [docs/spike-sakura-1h.md](docs/spike-sakura-1h.md)）。
-- 確定するまで、サーバ側のコードは書かない。PWA（`app/pwa/`）は静的なファイルだけで先に作る（[ADR 0005](docs/adr/0005-pwa-first.md)、[docs/pwa.md](docs/pwa.md)）。
+## 言語
+- **Python（CGI、標準ライブラリのみ。3.8 で動く書き方）**。さくらのサーバで確認し、2026-11-23 に決定した（[ADR 0003](docs/adr/0003-server-language.md)）。
+- PWA（`app/pwa/`）は静的ファイルだけで先に作ってある（[ADR 0005](docs/adr/0005-pwa-first.md)、[docs/pwa.md](docs/pwa.md)）。サーバ側はこれから書く。
 
 ## ディレクトリ構造（予定）
 ```
@@ -32,7 +32,7 @@ docs/                  # 設計・手順
 docs/adr/              # 設計判断の記録
 samples/dummy-persona/ # 検証・デモ用のダミー人物（実在の人のメモは置かない）
 app/pwa/               # PWA（静的ファイルのみ。ビルドなし・依存なし）
-app/                   # （言語確定後）サーバ側
+app/                   # サーバ側（Python CGI。これから）
 tests/                 # 単体: npm test（依存なし）／ tests/e2e/: npm run test:e2e（Playwright。iPhone=WebKit と Android=Chrome）
 ```
 利用者のサーバ上のデータ（実行時に作られる。リポジトリには入れない）:

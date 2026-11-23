@@ -1,4 +1,4 @@
-// 「記録」と「相談」を1つのタイムラインに並べる画面。いまは端末だけで動く（サーバ側は ADR 0003 待ち）。
+// 「記録」と「相談」を1つのタイムラインに並べる画面。いまは端末だけで動く（サーバは Python。まだつないでいない）。
 import {
   compareMemos, dayKey, dayLabel, hm, isAsk, makeId, parseMarkdown, toMarkdownByMonth, ymd,
 } from "./format.js";
