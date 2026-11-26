@@ -38,3 +38,6 @@ Thumbs.db
 
 # スパイクのアップロード用 zip
 spike/**/dist/
+
+# サーバに上げる zip（tools/make_zip.py）
+dist/

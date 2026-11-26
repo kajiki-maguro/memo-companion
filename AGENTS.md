@@ -24,7 +24,8 @@ Cursor・Claude Code・Copilot・Codex 共通のプロジェクト指示（正�
 
 ## 言語
 - **Python（CGI、標準ライブラリのみ。3.8 で動く書き方）**。さくらのサーバで確認し、2026-11-23 に決定した（[ADR 0003](docs/adr/0003-server-language.md)）。
-- PWA（`app/pwa/`）は静的ファイルだけで先に作ってある（[ADR 0005](docs/adr/0005-pwa-first.md)、[docs/pwa.md](docs/pwa.md)）。サーバ側はこれから書く。
+- PWA（`app/pwa/`）は静的ファイルだけで先に作ってある（[ADR 0005](docs/adr/0005-pwa-first.md)、[docs/pwa.md](docs/pwa.md)）。
+- サーバ側（`app/api/`）は記録の保存だけができている（[docs/server.md](docs/server.md)）。
 
 ## ディレクトリ構造（予定）
 ```
@@ -32,8 +33,9 @@ docs/                  # 設計・手順
 docs/adr/              # 設計判断の記録
 samples/dummy-persona/ # 検証・デモ用のダミー人物（実在の人のメモは置かない）
 app/pwa/               # PWA（静的ファイルのみ。ビルドなし・依存なし）
-app/                   # サーバ側（Python CGI。これから）
-tests/                 # 単体: npm test（依存なし）／ tests/e2e/: npm run test:e2e（Playwright。iPhone=WebKit と Android=Chrome）
+app/api/               # サーバ側（Python CGI。memos.cgi と memoserver/）
+tools/make_zip.py      # サーバに上げる zip（dist/memo-companion.zip。.cgi は 755）
+tests/                 # 単体: npm test（依存なし）／ tests/server/: npm run test:server ／ tests/e2e/: npm run test:e2e（Playwright。iPhone=WebKit と Android=Chrome）
 ```
 利用者のサーバ上のデータ（実行時に作られる。リポジトリには入れない）:
 ```

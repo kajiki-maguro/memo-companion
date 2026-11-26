@@ -1,0 +1,95 @@
+# -*- coding: utf-8 -*-
+"""サーバ上の保存先。データは公開フォルダの外 ~/memo-companion-data/ に置く（ADR 0003）。
+
+    memo-companion-data/
+      memos/YYYY-MM.md   本人のメモ（月ごと。書いた時刻の暦で分ける）
+      tokens.txt         端末ごとのログイン（トークンのハッシュ）
+      secrets.env        AI Engine の鍵など（この段階では使わない）
+"""
+import os
+from contextlib import contextmanager
+
+from . import memofile
+
+try:  # さくらのサーバ（FreeBSD）にはある。Windows の手元のテストでは無いので、ロックを省く。
+    import fcntl
+except ImportError:  # pragma: no cover
+    fcntl = None
+
+
+def data_dir():
+    """MEMO_COMPANION_DATA があればそこ（テスト用）。なければホームの下。CGI では HOME が空なので pwd で取る。"""
+    env = os.environ.get("MEMO_COMPANION_DATA")
+    if env:
+        return env
+    import pwd  # Unix だけにある（Windows の手元のテストでは MEMO_COMPANION_DATA か root を渡す）
+
+    return os.path.join(pwd.getpwuid(os.getuid()).pw_dir, "memo-companion-data")
+
+
+def _ensure_dir(path):
+    if not os.path.isdir(path):
+        os.makedirs(path, 0o700)
+
+
+@contextmanager
+def _locked(directory):
+    """同じ時刻に2台の端末から送られても、ファイルが混ざらないようにする。"""
+    _ensure_dir(directory)
+    f = open(os.path.join(directory, ".lock"), "a")
+    try:
+        if fcntl:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        if fcntl:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        f.close()
+
+
+def _read(path):
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
+def existing_ids(memos_dir):
+    ids = set()
+    if not os.path.isdir(memos_dir):
+        return ids
+    for name in os.listdir(memos_dir):
+        if name.endswith(".md"):
+            ids |= memofile.ids_in(_read(os.path.join(memos_dir, name)))
+    return ids
+
+
+def append_memos(root, memos):
+    """検証済みのメモ（tz つき）を月のファイルに追記する。
+
+    戻り値は (saved, already)。同じ ID がすでにあれば書かない（送り直しても二重にならない）。
+    ファイルの中は送られた順。並べ替えは読む側（format.js の compareMemos、まとめ処理）で行う。
+    """
+    memos_dir = os.path.join(root, "memos")
+    saved, already = [], []
+    with _locked(memos_dir):
+        have = existing_ids(memos_dir)
+        by_month = {}
+        for m in memos:
+            if m["id"] in have:
+                already.append(m["id"])
+                continue
+            have.add(m["id"])
+            when = memofile.local_time(m["ts"], m["tz"])
+            by_month.setdefault(when.strftime("%Y-%m"), []).append(memofile.block(m, when))
+            saved.append(m["id"])
+        for month, blocks in sorted(by_month.items()):
+            path = os.path.join(memos_dir, month + ".md")
+            if os.path.exists(path):
+                old = _read(path)
+                lead = "" if old.endswith("\n") else "\n"
+                chunk = lead + "".join("\n" + b for b in blocks)
+            else:
+                chunk = memofile.month_title(month) + "".join("\n" + b for b in blocks)
+            with open(path, "a", encoding="utf-8", newline="\n") as f:
+                f.write(chunk)
+            os.chmod(path, 0o600)
+    return saved, already
