@@ -2,14 +2,14 @@
 
 `app/api/` は、PWA から届いたメモを保存する CGI です。標準ライブラリだけで書き、Python 3.8 で動く書き方にしています（[ADR 0003](adr/0003-server-language.md)）。
 
-いまできるのは**記録の保存だけ**です。相談の返事、まとめ処理、自分像の提案は、まだありません。
+いまできるのは**記録の保存**と、SSH から手で動かす**まとめ処理の1段目（日次ダイジェスト）**です。相談の返事、テーマ、自分像の提案は、まだありません。
 
 ## 置き場所
 | 場所 | 中身 |
 |---|---|
 | 公開フォルダの `memo/pwa/` | 画面（`app/pwa/` をそのまま） |
 | 公開フォルダの `memo/api/` | `memos.cgi`（755）と `memoserver/`（中身の Python） |
-| `~/memo-companion-data/`（公開フォルダの外。700） | `memos/YYYY-MM.md`（メモ。600）、`tokens.txt`（端末のログイン。600） |
+| `~/memo-companion-data/`（公開フォルダの外。700） | `memos/YYYY-MM.md`（メモ。600）、`tokens.txt`（端末のログイン。600）、`secrets.env`（AI Engine の鍵。600）、`digest/YYYY-MM-DD.md`（日次ダイジェスト。600）、`requests.jsonl`（送った回数・秒数・トークン数だけ。600） |
 
 PWA は、自分と同じサーバの `../api/memos.cgi` に送ります（`app/pwa/sync.js`）。
 
@@ -27,7 +27,7 @@ PWA は、自分と同じサーバの `../api/memos.cgi` に送ります（`app/
 2. ファイルマネージャで公開フォルダに上げて展開する。`memo/api/memos.cgi` が 755 になっていることを確かめる。
 3. SSH で端末のトークンを作る。表示された URL をスマホで開く（`#token=` は1回で覚え、URL からは消える）。
    ```sh
-   cd ~/www/memo/api && python3 -m memoserver.tokens add "テスト端末" https://<自分のドメイン>/memo/pwa/
+   cd ~/www/memo/api && python3 -B -m memoserver.tokens add "テスト端末" https://<自分のドメイン>/memo/pwa/
    ```
 4. PWA で1件記録する。時刻の横の ● が消えれば送れている。
 5. SSH で `cat ~/memo-companion-data/memos/$(date +%Y-%m).md` を見て、見出しと本文が入っていることを確かめる。
@@ -48,10 +48,28 @@ PWA は、自分と同じサーバの `../api/memos.cgi` に送ります（`app/
 | S8 | `memo/api/` の下に `__pycache__` ができていない | 公開フォルダを汚さないか | 未 |
 | S9 | `~/memo-companion-data/` が 700、`memos/*.md` が 600 | 公開フォルダの外・権限（原則8） | 未 |
 
+## まとめ処理の1段目（日次ダイジェスト）
+1日分の本人のメモを AI Engine に送り、最大5行の要約を `~/memo-companion-data/digest/YYYY-MM-DD.md` に書きます。プロンプトは手元の検証と同じ `memoserver/prompts/digest.md` です（`experiments/abstraction/prompts/digest.md` と同じ中身であることをテストで確かめています）。
+
+CGI の時間制限をまだ測っていないので、この段階では SSH から手で動かします。原則7（CRON を利用者に設定させない。開いたときに行う）に合わせて画面から動かすのは、時間制限を確かめてからです。
+
+```sh
+cd ~/www/memo/api
+python3 -B -m memoserver.digest --dry-run                 # 送らずに、作る日と量だけ見る
+python3 -B -m memoserver.digest --max 1                   # まだ無い日のうち、古い日から1日分（1リクエスト）
+python3 -B -m memoserver.digest --day 2026-11-06 --force  # その日を作り直す
+```
+
+- `-B` は公開フォルダに `__pycache__` を作らないためです（確認 S8）。
+- 渡すのは本人のメモ（`me`）だけです。AI の返事は渡しません（原則1）。今日（4時区切り）の分は作りません。
+- 作成済みの日は呼び直しません。`--max`（既定1）で1回に送る数を抑えます（無償プランは月3,000リクエスト）。
+- 返事に、その日のメモに無い ID があれば表示します（作り話の目印）。
+- `--root <フォルダ>` で別の置き場を使えます。ダミー人物で試すときは、`samples/dummy-persona/memos/*.md` を `<フォルダ>/memos/` に上げて使います（鍵は既定の `~/memo-companion-data/secrets.env` を読みます）。
+
 ## テスト
 | 種類 | 何を確かめるか | コマンド |
 |---|---|---|
-| サーバの単体 | 追記の形、二重にならない、月の分け方、見出しの逃がし、受け取らないメモ、ログイン、CGI の入口 | `npm run test:server` |
+| サーバの単体 | 追記の形、二重にならない、月の分け方、見出しの逃がし、受け取らないメモ、ログイン、CGI の入口。ダイジェスト（読み込み・4時の区切り・AI の返事を渡さない・作成済みをとばす・dry-run）。AI Engine には送らない | `npm run test:server` |
 | 2つの言語の約束 | サーバが書いた Markdown を、PWA の `parseMarkdown` が同じメモとして読めるか（Python がなければ飛ばす） | `npm test` |
 | E2E | トークンの受け取り、送信して ● が消える、届かないときは未送信のまま | `npm run test:e2e` |
 
