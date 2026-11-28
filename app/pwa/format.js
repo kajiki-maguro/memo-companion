@@ -88,6 +88,13 @@ export function toMarkdownByMonth(memos) {
   return out;
 }
 
+/** 端末のメモ → サーバに送る形（app/api/memoserver/api.py）。tz は端末の時差（分。日本なら 540）。 */
+export function toWire(m) {
+  const w = { id: m.id, ts: m.ts, tz: -new Date(m.ts).getTimezoneOffset(), author: m.author, text: m.text };
+  if (m.cont) w.cont = m.cont;
+  return w;
+}
+
 const HEADER_RE =
   /^### (\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) \| ([^|\s]+) \| (me|ai)((?: \| [a-z]+: [^|]+?)*)\s*$/;
 

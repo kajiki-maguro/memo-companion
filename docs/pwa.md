@@ -1,6 +1,6 @@
 # PWA（スマホの画面）
 
-`app/pwa/` は、メモを「記録」して「相談」する画面です。いまは**端末の中だけで動きます**（サーバ側の言語は [ADR 0003](adr/0003-server-language.md) で Python に決めた。まだつないでいない。[ADR 0005](adr/0005-pwa-first.md)）。
+`app/pwa/` は、メモを「記録」して「相談」する画面です。記録はまず端末に保存し、ログインしていればサーバ（[docs/server.md](server.md)）にも送ります（[ADR 0005](adr/0005-pwa-first.md)）。
 
 ## いまできること
 - 書いて「記録」（Ctrl/⌘＋Enter でも可）→ すぐ端末に保存。電波がなくても書ける。
@@ -11,8 +11,9 @@
 - メニュー（⋯）から、Markdown の書き出しと取り込み（`samples/dummy-persona/memos/*.md` も読める）。
 - 書きかけの文は、閉じても残る。
 - 未送信のメモには時刻の横に ● が付く。
+- `…/pwa/#token=…` を1回開くと、その端末でログインした状態になる（トークンは端末に覚え、URL からは消す）。ログインしていれば、記録のたび・開いたとき・電波が戻ったときに、未送信のメモをサーバに送る。送れたら ● が消える。
 
-まだないもの: サーバへの送信、相談の返事、ログイン（QR での導入）、まとめ処理、自分像の提案。
+まだないもの: 相談の返事（相談のメモも記録として送るが、返事はまだ来ない。ログイン中は「相談しています…」のまま）、QR での導入、まとめ処理、自分像の提案。
 
 ## 手元で試す
 Service Worker と IndexedDB は `file://` では動かないので、ローカルの HTTP サーバから開きます。リポジトリの直下で:
@@ -58,11 +59,11 @@ iPhone の実機（借りる、またはクラウドの実機）で、画面が�
 | `app.js` | タイムラインの描画、記録、書き出し・取り込み |
 | `format.js` | メモの Markdown の形、4時の区切り、ID（DOM に触らない。テスト対象） |
 | `store.js` | IndexedDB への保存 |
-| `sync.js` | サーバへの送信（まだ空） |
+| `sync.js` | サーバへの送信と、`#token=` の受け取り |
 | `sw.js` | オフラインで開けるように画面のファイルを置いておく。ファイルを変えたら `VERSION` を上げる |
 | `manifest.webmanifest` / `icons/` | ホーム画面に追加したときの名前とアイコン |
 
-## サーバとのつなぎ目（案。サーバを書くときに確定する）
+## サーバとのつなぎ目
 PWA が持っているメモの形（IndexedDB の1件）:
 
 ```json
@@ -70,7 +71,7 @@ PWA が持っているメモの形（IndexedDB の1件）:
   "cont": "m-20261107-0850", "synced": false, "status": "waiting" }
 ```
 
-- `POST api/memos` … `{ "memos": [ … ] }` を受け取り、`data/memos/YYYY-MM.md` に追記して、保存できた `id` の一覧を返す。同じ `id` が来たら何もしない（送り直しても二重にならない）。
-- `GET api/memos?since=<ts>` … 別の端末で書いたメモや AI の返事を受け取る。
-- `POST api/ask` … ❓のメモの `id` を渡すと、相談の返事（`author: "ai"`, `re: <id>`）を返す。
-- 認証は端末ごとの長期トークン（`Authorization: Bearer …`）。QR での導入で配る。
+- **決定（2026-11-27）** `POST api/memos.cgi` … 送る形は `format.js` の `toWire`（`synced` と `status` は送らず、端末の時差 `tz` を足す）。認証は `X-Memo-Token` ヘッダ。詳細は [docs/server.md](server.md)。
+- （案）`GET api/memos.cgi?since=<ts>` … 別の端末で書いたメモや AI の返事を受け取る。
+- （案）`POST api/ask.cgi` … ❓のメモの `id` を渡すと、相談の返事（`author: "ai"`, `re: <id>`）を返す。
+- 認証は端末ごとの長期トークン。いまは SSH で作って `#token=` の URL を開く。QR での導入では、この URL を QR にする。

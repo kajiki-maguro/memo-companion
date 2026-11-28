@@ -164,3 +164,43 @@ test("一度開けば、電波がなくても開ける（Service Worker）", asy
   await expect(memos(page)).toHaveCount(1);
   await context.setOffline(false);
 });
+
+test.describe("サーバへの送信", () => {
+  // WebKit では、Service Worker が管理している画面の通信を page.route で横取りできない。
+  // sw.js は POST に触らないので、ここだけ Service Worker を止めて確かめる。
+  test.use({ serviceWorkers: "block" });
+
+  test("トークンを受け取ると、記録をサーバに送り、送信済みにする", async ({ page }) => {
+    // サーバ（app/api/memos.cgi）の代わり。届いた本文を覚えて、saved を返す
+    const got = [];
+    await page.route("**/app/api/memos.cgi", async (route) => {
+      const req = route.request();
+      if (req.headers()["x-memo-token"] !== "test-token") return route.fulfill({ status: 401, json: { error: "x" } });
+      const { memos } = req.postDataJSON();
+      got.push(...memos);
+      return route.fulfill({ json: { saved: memos.map((m) => m.id), already: [], rejected: [] } });
+    });
+    await page.goto("./#token=test-token");
+    await expect(page).not.toHaveURL(/token=/); // URL からトークンを消す
+
+    await input(page).fill("サーバに届くメモ");
+    await page.getByRole("button", { name: "記録" }).click();
+    await expect(memos(page).first().locator(".unsent")).toHaveCount(0);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({ author: "me", text: "サーバに届くメモ", tz: 540 });
+    expect(got[0].id).toMatch(/^m-\d{8}-\d{4}$/);
+    expect(got[0]).not.toHaveProperty("synced");
+
+    await page.reload();
+    await expect(memos(page).first().locator(".unsent")).toHaveCount(0);
+  });
+
+  test("サーバに届かないときは、未送信のまま残す", async ({ page }) => {
+    await page.route("**/app/api/memos.cgi", (route) => route.fulfill({ status: 500, json: { error: "x" } }));
+    await page.goto("./#token=test-token");
+    await input(page).fill("あとで送るメモ");
+    await page.getByRole("button", { name: "記録" }).click();
+    await expect(toast(page)).toHaveText("保存しました");
+    await expect(memos(page).first().locator(".unsent")).toHaveCount(1);
+  });
+});
