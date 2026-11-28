@@ -52,14 +52,15 @@ class Client:
         self.wait = wait
         self.calls = 0
 
-    def chat(self, system, user, label):
-        body = json.dumps(
-            {
-                "model": self.model,
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                "temperature": self.temperature,
-            }
-        ).encode("utf-8")
+    def chat(self, system, user, label, options=None):
+        """options は送る本文に足すもの（例: {"reasoning_effort": "low"}。1時間確認で効くと分かった）。"""
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "temperature": self.temperature,
+        }
+        payload.update(options or {})
+        body = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
             self.url,
             data=body,

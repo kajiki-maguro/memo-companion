@@ -3,21 +3,7 @@
 // AI の言葉は、本人が自分の言葉で言い直すきっかけとして見せる（言い直す欄には AI の文を入れない）。
 import { decideProposal, fetchSelf, fetchUserMd, isConnected } from "./sync.js";
 import { shareOrDownload } from "./share.js";
-
-const ID = /[\[【]([ma]-\d{8}-\d{4}(?:-\d+)?)[\]】]/g;
-const ID_STRIP = /[ \t]*(?:[、,，][ \t]*)?[\[【][ma]-\d{8}-\d{4}(?:-\d+)?[\]】]/g;
-
-/** 画面に出す文。ID は根拠のボタンに回すので外す。** も外す（本文は textContent で入れる）。 */
-export function displayText(text) {
-  return text
-    .split("\n")
-    .filter((l) => !l.startsWith("根拠:"))
-    .map((l) => l.replace(ID_STRIP, "").replaceAll("**", "").trimEnd())
-    .filter((l) => !["", "-", "・"].includes(l.trim()))
-    .join("\n");
-}
-
-export const idsIn = (text) => [...new Set([...text.matchAll(ID)].map((m) => m[1]))];
+import { displayText, evidenceNode as evidence, idsIn } from "./evidence.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -30,35 +16,7 @@ export function initSelf({ getMemo, toast, label }) {
   // userMd: 先に読んでおく。iPhone の共有シートは、タップのすぐ後に呼ばないと断られることがある（通信を待つと遅れる）
   const state = { pending: [], me: [], mode: "pending", userMd: null };
 
-  function evidenceNode(ids) {
-    const wrap = document.createElement("div");
-    wrap.className = "evidence";
-    const row = document.createElement("div");
-    row.className = "chips";
-    const shown = document.createElement("div");
-    shown.className = "evidence-memo";
-    shown.hidden = true;
-    const head = document.createElement("span");
-    head.className = "muted";
-    head.textContent = "根拠のメモ:";
-    row.append(head);
-    for (const id of ids) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "chip";
-      const m = getMemo(id);
-      b.textContent = m ? label(m) : id;
-      b.addEventListener("click", () => {
-        const same = !shown.hidden && shown.dataset.id === id;
-        shown.hidden = same;
-        shown.dataset.id = id;
-        shown.textContent = m ? m.text : `${id}（この端末には無いメモ）`;
-      });
-      row.append(b);
-    }
-    wrap.append(row, shown);
-    return wrap;
-  }
+  const evidenceNode = (ids) => evidence(ids, getMemo, label);
 
   function cardNode(c) {
     const node = document.createElement("article");

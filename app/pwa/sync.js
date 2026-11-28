@@ -95,3 +95,36 @@ export async function decideProposal(id, action, text) {
 export async function fetchUserMd() {
   return (await meRequest({}, "?file=USER.md")).text();
 }
+
+// ---- 普通の相談（app/api/ask.cgi。ADR 0007） ----------------------------------------
+
+async function askRequest(init = {}, query = "") {
+  if (!isConnected()) throw new Error("サーバにつないでいません");
+  const res = await fetch(`${API_BASE}ask.cgi${query}`, {
+    ...init,
+    headers: { ...(init.headers ?? {}), "X-Memo-Token": token() },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error ?? `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+/**
+ * ❓のメモ（サーバに送り済み）の返事を頼む。
+ * @returns {Promise<{id, status: "queued"|"running"|"done"|"error", reply?, error?}>}
+ */
+export function requestAnswer(id, { retry = false } = {}) {
+  const body = { id, tz: -new Date().getTimezoneOffset() };
+  if (retry) body.retry = true;
+  return askRequest({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+/** @returns {Promise<Object<string, {status, reply?, error?}>>} */
+export async function fetchAnswers(ids) {
+  if (ids.length === 0) return {};
+  return (await askRequest({}, `?ids=${ids.map(encodeURIComponent).join(",")}`)).asks ?? {};
+}
