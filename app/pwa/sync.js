@@ -53,3 +53,45 @@ export async function pushMemos(pending) {
   }
   return done;
 }
+
+// ---- 自分像の提案と承認（app/api/me.cgi。ADR 0006） ------------------------------
+
+export const hasToken = () => Boolean(token());
+
+async function meRequest(init = {}, query = "") {
+  if (!isConnected()) throw new Error("サーバにつないでいません");
+  const res = await fetch(`${API_BASE}me.cgi${query}`, {
+    ...init,
+    headers: { ...(init.headers ?? {}), "X-Memo-Token": token() },
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error ?? `HTTP ${res.status}`);
+  }
+  return res;
+}
+
+/** @returns {Promise<{pending: Array, me: Array}>} 待ちの提案と、承認済みの自分像 */
+export async function fetchSelf() {
+  return (await meRequest()).json();
+}
+
+/**
+ * 提案を決める。action は approve / reject / rephrase（text に本人の言葉）。
+ * @returns {Promise<{pending: Array, me: Array}>} 決めたあとの状態
+ */
+export async function decideProposal(id, action, text) {
+  const body = { id, action };
+  if (action === "rephrase") body.text = text;
+  const res = await meRequest({
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return res.json();
+}
+
+/** 承認済みの自分像だけの USER.md（ID は外してある）。 */
+export async function fetchUserMd() {
+  return (await meRequest({}, "?file=USER.md")).text();
+}

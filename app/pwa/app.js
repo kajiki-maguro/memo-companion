@@ -4,6 +4,8 @@ import {
 } from "./format.js";
 import { addMany, allMemos, askPersist, clearAll, putMemo } from "./store.js";
 import { isConnected, pushMemos } from "./sync.js";
+import { shareOrDownload } from "./share.js";
+import { initSelf } from "./self.js";
 
 const DAYS_PER_PAGE = 7; // 最初は直近7日分（メモのある日）だけ描く
 const DRAFT_KEY = "memo-companion:draft";
@@ -204,20 +206,12 @@ function updateStatus() {
     (isConnected() ? "" : "サーバにはまだつないでいません。");
 }
 
-function download(name, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function exportAll() {
+async function exportAll() {
   if (state.memos.length === 0) { toast("書き出すメモがありません"); return; }
   const months = toMarkdownByMonth(state.memos);
   const text = Object.keys(months).sort().map((k) => months[k]).join("\n");
-  download(`memos-${ymd(new Date()).replaceAll("-", "")}.md`, text);
+  // iPhone は共有シート（「ファイルに保存」など）、使えないブラウザはダウンロード
+  await shareOrDownload(`memos-${ymd(new Date()).replaceAll("-", "")}.md`, text);
 }
 
 async function importFiles(files) {
@@ -274,16 +268,24 @@ function bind() {
     toast("消しました");
   });
 
-  window.addEventListener("online", trySync);
+  window.addEventListener("online", () => { trySync(); self.refresh(); });
 }
+
+let self = { refresh: async () => {} };
 
 async function main() {
   bind();
+  self = initSelf({
+    getMemo: (id) => state.memos.find((m) => m.id === id),
+    toast,
+    label: (m) => `${dayLabel(dayKey(m.ts))} ${hm(new Date(m.ts))}`,
+  });
   el.input.value = localStorage.getItem(DRAFT_KEY) ?? "";
   autosize();
   await load();
   el.input.focus();
   trySync();
+  self.refresh(); // 自分像の提案（まとめ処理はサーバで作る）
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => { /* file:// などでは使えない */ });
   }
