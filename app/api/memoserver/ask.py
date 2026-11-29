@@ -272,11 +272,10 @@ def spawn(qid, root):
 
 
 def make_client():
+    """本物か偽の AI（ステージングで ai: fake のとき）。戻り値は (client, None)。"""
     from . import ai
 
-    home = data_dir()
-    env = ai.load_secrets(os.path.join(home, "secrets.env"))
-    return ai.Client(env, log_path=os.path.join(home, "requests.jsonl"), timeout=120, wait=10), env
+    return ai.client_for(data_dir(), timeout=120, wait=10), None
 
 
 def load_env():

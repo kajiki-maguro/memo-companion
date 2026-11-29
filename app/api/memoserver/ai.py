@@ -103,3 +103,65 @@ class Client:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         if new:
             os.chmod(self.log_path, 0o600)
+
+
+# ---- AI を呼ばない形（ステージングの配線の確認用。docs/staging.md） ----------------------------
+
+import re as _re  # noqa: E402
+
+_IDS = _re.compile(r"\[([ma]-\d{8}-\d{4}(?:-\d+)?)\]")
+
+
+class FakeClient:
+    """AI Engine を呼ばず、入力にある ID を引いた決まった文を返す。リクエストは使わない。
+
+    delay（秒）を指定すると、その分だけ待ってから返す（CGI の時間制限を、リクエストを使わずに測るため）。
+    """
+
+    model = "fake"
+
+    def __init__(self, log_path=None, delay=0):
+        self.log_path = log_path
+        self.delay = delay
+        self.calls = 0
+
+    def chat(self, system, user, label, options=None):
+        if self.delay:
+            time.sleep(self.delay)
+        self.calls += 1
+        ids = []
+        for i in _IDS.findall(user):
+            if i not in ids:
+                ids.append(i)
+        cite = lambda n: " ".join("[%s]" % i for i in ids[n:n + 2]) or ""  # noqa: E731
+        kind = label.split(" ")[0]
+        if kind == "digest":
+            text = "\n".join("- （偽の AI）この日のメモの要約 %d [%s]" % (n + 1, i) for n, i in enumerate(ids[:3]))
+        elif kind == "themes":
+            text = ("# 気持ちが動いた場面\n## （偽の AI）まとまり\n- どんなときか: 配線の確認用\n- 根拠: %s\n\n"
+                    "# テーマ\n## （偽の AI）テーマ\n- 中身: 配線の確認用\n- 根拠: %s" % (cite(0), cite(2)))
+        elif kind == "propose":
+            text = "\n\n".join(
+                "## %s\n- （偽の AI）%sの案です。%s" % (name, name, cite(n * 2))
+                for n, name in enumerate(("価値観", "癖", "関心・迷っていること", "最近の変化"))
+            )
+        else:
+            text = "（偽の AI）関係しそうなメモがあります %s。これは配線の確認用の返事です。どんなときに書きましたか？" % cite(0)
+        Client._log(self, "fake " + label, self.delay, {})
+        return text
+
+
+def client_for(home, secrets_path=None, timeout=300, wait=30):
+    """インスタンスの設定に合わせて、本物か偽の AI を返す。ログは home/requests.jsonl。"""
+    from . import store
+
+    log_path = os.path.join(home, "requests.jsonl")
+    inst = store.instance()
+    if inst.get("ai") == "fake" or os.environ.get("MEMO_AI_FAKE") == "1":
+        try:
+            delay = float(inst.get("fake_delay") or os.environ.get("MEMO_AI_FAKE_DELAY") or 0)
+        except (TypeError, ValueError):
+            delay = 0
+        return FakeClient(log_path=log_path, delay=min(max(delay, 0), 600))
+    env = load_secrets(secrets_path or os.path.join(home, "secrets.env"))
+    return Client(env, log_path=log_path, timeout=timeout, wait=wait)

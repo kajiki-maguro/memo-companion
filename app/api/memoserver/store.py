@@ -4,9 +4,14 @@
     memo-companion-data/
       memos/YYYY-MM.md   本人のメモ（月ごと。書いた時刻の暦で分ける）
       tokens.txt         端末ごとのログイン（トークンのハッシュ）
-      secrets.env        AI Engine の鍵など（この段階では使わない）
+      secrets.env        AI Engine の鍵など
+
+ステージング（docs/staging.md）では、zip に入れた memo-staging/api/instance.json がデータの置き場を
+~/memo-companion-staging-data/ に替える。本番の zip には instance.json を入れない（既定のまま）。
 """
+import json
 import os
+import re
 from contextlib import contextmanager
 
 from . import memofile
@@ -16,15 +21,36 @@ try:  # さくらのサーバ（FreeBSD）にはある。Windows の手元のテ
 except ImportError:  # pragma: no cover
     fcntl = None
 
+DEFAULT_DATA = "memo-companion-data"
+_INSTANCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "instance.json")
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def instance():
+    """インスタンスの設定（{"name", "data_dir_name", "ai": "real" | "fake", "fake_delay"}）。無ければ {}（本番）。
+
+    MEMO_COMPANION_INSTANCE があれば、そのファイルを読む（テスト用）。
+    """
+    path = os.environ.get("MEMO_COMPANION_INSTANCE") or _INSTANCE
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
 
 def data_dir():
     """MEMO_COMPANION_DATA があればそこ（テスト用）。なければホームの下。CGI では HOME が空なので pwd で取る。"""
     env = os.environ.get("MEMO_COMPANION_DATA")
     if env:
         return env
+    name = instance().get("data_dir_name") or DEFAULT_DATA
+    if not isinstance(name, str) or not _NAME.match(name):
+        raise ValueError("instance.json の data_dir_name が違う")
     import pwd  # Unix だけにある（Windows の手元のテストでは MEMO_COMPANION_DATA か root を渡す）
 
-    return os.path.join(pwd.getpwuid(os.getuid()).pw_dir, "memo-companion-data")
+    return os.path.join(pwd.getpwuid(os.getuid()).pw_dir, name)
 
 
 def _ensure_dir(path):

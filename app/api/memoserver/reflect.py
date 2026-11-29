@@ -138,9 +138,8 @@ def main(argv):
     if not args.dry_run:
         from . import ai
 
-        secrets_path = os.path.expanduser(args.secrets) if args.secrets else os.path.join(home_data, "secrets.env")
-        try:
-            client = ai.Client(ai.load_secrets(secrets_path), log_path=os.path.join(home_data, "requests.jsonl"))
+        try:  # ステージングで ai: fake なら、AI Engine を呼ばない偽の AI になる（docs/staging.md）
+            client = ai.client_for(home_data, os.path.expanduser(args.secrets) if args.secrets else None)
         except (OSError, ai.AiError) as e:
             print("鍵が読めない: %s" % e)
             return 1
