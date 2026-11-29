@@ -93,3 +93,31 @@ def append_memos(root, memos):
                 f.write(chunk)
             os.chmod(path, 0o600)
     return saved, already
+
+
+def append_reply(root, reply):
+    """AI の返事（author: ai, re: 問いの ID）を、ID を決めて追記する。戻り値は ID を入れた返事。
+
+    ID は a-YYYYMMDD-HHMM（同じ分に2件目があれば -2, -3 …。format.js の makeId と同じ）。ロックの中で決める。
+    """
+    memos_dir = os.path.join(root, "memos")
+    with _locked(memos_dir):
+        have = existing_ids(memos_dir)
+        when = memofile.local_time(reply["ts"], reply["tz"])
+        base = "a-" + when.strftime("%Y%m%d-%H%M")
+        rid, n = base, 2
+        while rid in have:
+            rid = "%s-%d" % (base, n)
+            n += 1
+        out = dict(reply, id=rid)
+        path = os.path.join(memos_dir, when.strftime("%Y-%m") + ".md")
+        block = memofile.block(out, when)
+        if os.path.exists(path):
+            old = _read(path)
+            chunk = ("" if old.endswith("\n") else "\n") + "\n" + block
+        else:
+            chunk = memofile.month_title(when.strftime("%Y-%m")) + "\n" + block
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
+            f.write(chunk)
+        os.chmod(path, 0o600)
+    return out

@@ -17,7 +17,9 @@
 - メニューから「承認した自分像を見る」「USER.md を書き出す」。
 - 書き出し（メモ・`USER.md`）は、共有シートが使えれば共有シート（iPhone の「ファイルに保存」など）、使えなければダウンロード。
 
-まだないもの: 相談の返事（相談のメモも記録として送るが、返事はまだ来ない。ログイン中は「相談しています…」のまま）、QR での導入。まとめ処理は SSH から動かす（[docs/server.md](server.md)）。
+- ログインしていれば、「💬相談」のメモを送ったあとに返事を頼む（`ask.cgi`）。返事を待たずに書き続けられ、返事はあとから AI のメモとして差し込まれる。返事の中のメモの ID は本文から外し、「根拠のメモ N件 ▾」のボタンにする。作れなかったときは「もう一度」で頼み直せる（[ADR 0007](adr/0007-ask.md)）。
+
+まだないもの: 「続けて相談」、深い相談、QR での導入。まとめ処理は SSH から動かす（[docs/server.md](server.md)）。
 
 ## 手元で試す
 Service Worker と IndexedDB は `file://` では動かないので、ローカルの HTTP サーバから開きます。リポジトリの直下で:
@@ -34,7 +36,7 @@ python -m http.server 8765 --bind 127.0.0.1
 | 種類 | 何を確かめるか | コマンド |
 |---|---|---|
 | 単体 | メモの形式（読み書きの往復、4時の区切り、ID）。依存なし | `npm test` |
-| E2E | 記録・相談・続けて書く・取り込み・書き出し（共有シート）・折りたたみ・はみ出し・オフライン・自分像の提案と承認（`self.spec.js`）。**iPhone（WebKit）と Android（Chrome）の両方**の画面設定で動かす | `npm run test:e2e` |
+| E2E | 記録・相談・続けて書く・取り込み・書き出し（共有シート）・折りたたみ・はみ出し・オフライン・自分像の提案と承認（`self.spec.js`）・相談の返事（`ask.spec.js`）。**iPhone（WebKit）と Android（Chrome）の両方**の画面設定で動かす | `npm run test:e2e` |
 
 E2E は初回だけ `npm install` と `npm run test:e2e:setup`（WebKit のダウンロード）が必要です。Android 側は、入っている Chrome を使います。テスト用のサーバ（`tests/e2e/serve.js`、依存なし）は自動で立ち上がります。
 
@@ -65,6 +67,7 @@ iPhone の実機（借りる、またはクラウドの実機）で、画面が�
 | `store.js` | IndexedDB への保存 |
 | `sync.js` | サーバへの送信と、`#token=` の受け取り。自分像の読み出しと承認（`me.cgi`） |
 | `self.js` | 自分像の提案カード、承認した自分像、`USER.md` の書き出し |
+| `evidence.js` | 根拠のメモのボタン（自分像のカードと相談の返事で使う） |
 | `share.js` | 書き出し（共有シート、だめならダウンロード） |
 | `sw.js` | オフラインで開けるように画面のファイルを置いておく。ファイルを変えたら `VERSION` を上げる |
 | `manifest.webmanifest` / `icons/` | ホーム画面に追加したときの名前とアイコン |
@@ -79,5 +82,5 @@ PWA が持っているメモの形（IndexedDB の1件）:
 
 - **決定（2026-11-27）** `POST api/memos.cgi` … 送る形は `format.js` の `toWire`（`synced` と `status` は送らず、端末の時差 `tz` を足す）。認証は `X-Memo-Token` ヘッダ。詳細は [docs/server.md](server.md)。
 - （案）`GET api/memos.cgi?since=<ts>` … 別の端末で書いたメモや AI の返事を受け取る。
-- （案）`POST api/ask.cgi` … ❓のメモの `id` を渡すと、相談の返事（`author: "ai"`, `re: <id>`）を返す。
+- **決定（2026-11-28）** `POST api/ask.cgi` … ❓のメモの `id` を渡すと受け付け（202）、`GET api/ask.cgi?ids=…` で返事（`author: "ai"`, `re: <id>`）を取りに来る。PWA の問いのメモの `status` は `waiting` → `asked` → `answered` ／ `error`。詳細は [ADR 0007](adr/0007-ask.md) と [docs/server.md](server.md)。
 - 認証は端末ごとの長期トークン。いまは SSH で作って `#token=` の URL を開く。QR での導入では、この URL を QR にする。

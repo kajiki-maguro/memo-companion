@@ -147,3 +147,10 @@ dialog > button, .file-btn {
   border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px;
 }
 .card .rephrase .record { align-self: flex-end; }
+
+/* 相談の返事（ADR 0007） */
+.memo .pending.failed { color: var(--danger); }
+.memo .cited { color: var(--accent); }
+.memo.ai .evidence { display: none; font-size: 12px; }
+.memo.ai.open .evidence { display: block; }
+.memo.ai.open .cited { display: none; }

@@ -1,6 +1,6 @@
 // オフラインでも開けるように、画面のファイルだけを端末に置いておく。
 // メモ本体は IndexedDB にあるので、ここでは扱わない。ファイルを変えたら VERSION を上げる。
-const VERSION = "v3";
+const VERSION = "v4";
 const CACHE = `memo-companion-shell-${VERSION}`;
 const SHELL = [
   "./",
@@ -12,6 +12,7 @@ const SHELL = [
   "sync.js",
   "self.js",
   "share.js",
+  "evidence.js",
   "manifest.webmanifest",
   "icons/icon.svg",
   "icons/icon-180.png",
