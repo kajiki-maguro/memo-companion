@@ -9,14 +9,22 @@ POST memos.cgi
     返事:    {"saved": [ID...], "already": [ID...], "rejected": [{"id", "reason"}...]}
              saved と already は、端末で「送信済み」にしてよい。
 
+GET memos.cgi[?since=YYYY-MM-DD HH:MM&after=<ID>]
+    返事:    {"memos": [{"id", "at", "author": "me", "text", "cont"?}, ...], "next"?: {"at", "id"}}
+             本人のメモだけ。AI の返事は返さない（その端末で相談したものだけを表示する）。
+             since と after は、直前のページの最後の1件より後ろを取る（同じ分の続きを落とさないため）。
+             端末は、同じ ID が既にあれば上書きしない（編集の同期はしない）。
+
 AI の返事（author: ai）は端末からは受け取らない。返事はサーバが作る（原則1）。
 """
 import json
+from datetime import datetime
 
 from . import memofile, store, tokens
 
 MAX_BODY = 1000000  # 1MB
 MAX_MEMOS = 500
+PAGE = 500  # GET で1回に返す件数
 MAX_TEXT = 20000
 TS_MIN = 1577836800000  # 2020-01-01
 TS_MAX = 4102444800000  # 2100-01-01
@@ -49,9 +57,52 @@ def validate(m):
     return None
 
 
-def handle(method, token, body, root=None):
+def _parse_since(value):
+    """見出しの時刻（YYYY-MM-DD HH:MM）。空なら None、読めなければ False。"""
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value.replace("T", " "), "%Y-%m-%d %H:%M")
+    except ValueError:
+        return False
+
+
+def _list(root, token, query):
+    """このサーバにある本人のメモを、時刻順に返す。AI の返事は含めない。"""
+    if not tokens.has_any(root):
+        return "403 Forbidden", {"error": "端末がまだ登録されていない"}
+    if not tokens.is_valid(root, token):
+        return "401 Unauthorized", {"error": "ログインが違う"}
+    since = _parse_since(query.get("since") or "")
+    if since is False:
+        return "400 Bad Request", {"error": "since が違う"}
+    after = query.get("after") or ""
+    if after and not memofile.ME_ID.match(after):
+        return "400 Bad Request", {"error": "after が違う"}
+    from . import digest
+
+    memos = digest.load_memos(root)  # author: me だけ。時刻順
+    if since is not None:
+        memos = [m for m in memos if (m["at"], m["id"]) > (since, after)]
+    page = memos[:PAGE]
+    out = []
+    for m in page:
+        item = {"id": m["id"], "at": m["at"].strftime("%Y-%m-%d %H:%M"), "author": "me", "text": m["text"]}
+        if m.get("cont"):
+            item["cont"] = m["cont"]
+        out.append(item)
+    data = {"memos": out}
+    if len(memos) > PAGE:
+        last = page[-1]
+        data["next"] = {"at": last["at"].strftime("%Y-%m-%d %H:%M"), "id": last["id"]}
+    return "200 OK", data
+
+
+def handle(method, token, body, root=None, query=None):
     """(HTTP の状態, 返す JSON) を返す。"""
     root = root or store.data_dir()
+    if method == "GET":
+        return _list(root, token, query or {})
     if method != "POST":
         return "405 Method Not Allowed", {"error": "POST だけ"}
     if not tokens.has_any(root):

@@ -1,6 +1,6 @@
 // オフラインでも開けるように、画面のファイルだけを端末に置いておく。
 // メモ本体は IndexedDB にあるので、ここでは扱わない。ファイルを変えたら VERSION を上げる。
-const VERSION = "v6";
+const VERSION = "v7";
 const CACHE = `memo-companion-shell-${VERSION}`;
 const SHELL = [
   "./",

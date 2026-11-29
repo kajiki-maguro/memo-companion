@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  compareMemos, dayKey, dayLabel, makeId, parseMarkdown, toMarkdownByMonth,
+  compareMemos, dayKey, dayLabel, fromServer, makeId, parseMarkdown, toMarkdownByMonth,
 } from "../app/pwa/format.js";
 
 const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi).getTime();
@@ -13,6 +13,14 @@ test("日付の区切りは4時", () => {
   assert.equal(dayKey(at(2026, 11, 7, 4, 0)), "2026-11-07");
   assert.equal(dayKey(at(2026, 12, 1, 1, 0)), "2026-11-30"); // 月またぎ
   assert.equal(dayKey(at(2027, 1, 1, 2, 0)), "2026-12-31"); // 年またぎ
+});
+
+test("サーバの見出し時刻は、この端末の暦で読む", () => {
+  const m = fromServer({ id: "m-20261107-0854", at: "2026-11-07 08:54", author: "me", text: "別の端末", cont: "m-20261107-0800" });
+  assert.equal(m.ts, at(2026, 11, 7, 8, 54));
+  assert.equal(m.synced, true);
+  assert.equal(m.cont, "m-20261107-0800");
+  assert.equal(fromServer({ id: "a-1", at: "2026-11-07 08:54", author: "ai", text: "返事" }), null);
 });
 
 test("日付の表示", () => {

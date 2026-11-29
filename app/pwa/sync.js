@@ -3,7 +3,7 @@
 // ログイン: 端末のトークンを、URL の末尾 `#token=…` で1回だけ受け取って覚える（QR での導入もこの形にする）。
 // `#` より後ろはサーバに送られないので、サーバのアクセスログにも残らない。
 
-import { toWire } from "./format.js";
+import { fromServer, toWire } from "./format.js";
 
 const TOKEN_KEY = "memo-companion.token";
 
@@ -52,6 +52,45 @@ export async function pushMemos(pending) {
     done.push(...(data.saved ?? []), ...(data.already ?? []));
   }
   return done;
+}
+
+/**
+ * サーバにある本人のメモを取る。AI の返事は入っていない。
+ * 失敗したら、取れた分までを返す（残りは次に開いたとき、またはオンラインに戻ったときに取る）。
+ * @returns {Promise<Array>}
+ */
+export async function pullMemos() {
+  if (!isConnected()) return [];
+  const out = [];
+  let since = "";
+  let after = "";
+  for (let i = 0; i < 20; i++) {
+    const q = new URLSearchParams();
+    if (since) {
+      q.set("since", since);
+      q.set("after", after);
+    }
+    const qs = q.toString();
+    let res;
+    try {
+      res = await fetch(`${API_BASE}memos.cgi${qs ? `?${qs}` : ""}`, {
+        headers: { "X-Memo-Token": token() },
+      });
+    } catch {
+      break;
+    }
+    if (!res.ok) break;
+    const data = await res.json().catch(() => null);
+    if (!data) break;
+    for (const m of data.memos ?? []) {
+      const row = fromServer(m);
+      if (row) out.push(row);
+    }
+    if (!data.next?.at || !data.next?.id) break;
+    since = data.next.at;
+    after = data.next.id;
+  }
+  return out;
 }
 
 // ---- 自分像の提案と承認（app/api/me.cgi。ADR 0006） ------------------------------

@@ -38,14 +38,16 @@ export function evidenceNode(ids, getMemo, label) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "chip";
-    const m = getMemo(id);
-    b.textContent = m ? label(m) : id;
+    const current = () => getMemo(id);
+    b.textContent = current() ? label(current()) : id;
     b.addEventListener("click", (e) => {
       e.stopPropagation(); // タイムラインでは、押しても返事を折りたたまない
+      const m = current(); // 開いたあと他端末のメモが足されていても、その本文を出す
       const same = !shown.hidden && shown.dataset.id === id;
       shown.hidden = same;
       shown.dataset.id = id;
       shown.textContent = m ? m.text : `${id}（この端末には無いメモ）`;
+      if (m) b.textContent = label(m);
     });
     row.append(b);
   }

@@ -15,6 +15,7 @@ test.use({ serviceWorkers: "block" });
 async function fakeServer(page, mode = "ok") {
   const srv = { memos: [], posts: [], gets: 0, jobs: {} };
   await page.route("**/app/api/memos.cgi", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { memos: [] } });
     const { memos: got } = route.request().postDataJSON();
     srv.memos.push(...got);
     return route.fulfill({ json: { saved: got.map((m) => m.id), already: [], rejected: [] } });
