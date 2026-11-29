@@ -6,19 +6,32 @@
 // 画面が自分で測って表示する。人は見た目と操作の結果だけを ○／× で付ける。結果は Markdown にして共有する。
 import { fetchSelf, hasToken, isConnected } from "../pwa/sync.js";
 import { shareOrDownload } from "../pwa/share.js";
-import { DEVICES, ITEMS, defaultDevice, itemsFor } from "./items.js";
+import { BROWSERS, DEVICES, ITEMS, defaultBrowser, defaultDevice, itemsFor } from "./items.js?v=6";
 
 const RESULTS_KEY = "memo-companion.check-results";
 const DEVICE_KEY = "memo-companion.check-device";
+const BROWSER_KEY = "memo-companion.check-browser";
 const FIRST_KEY = "memo-companion.first-open";
 
-const loadResults = () => JSON.parse(localStorage.getItem(RESULTS_KEY) ?? "{}");
-const saveResults = (r) => localStorage.setItem(RESULTS_KEY, JSON.stringify(r));
+function loadStore() {
+  let raw = {};
+  try { raw = JSON.parse(localStorage.getItem(RESULTS_KEY) ?? "{}"); } catch { raw = {}; }
+  if (raw && raw.v === 2 && raw.browsers && typeof raw.browsers === "object") return raw;
+  const legacy = {};
+  if (raw && typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw)) {
+      if (v && typeof v === "object") legacy[k] = v;
+    }
+  }
+  return { v: 2, browsers: Object.keys(legacy).length ? { legacy } : {} };
+}
+
+const saveStore = (store) => localStorage.setItem(RESULTS_KEY, JSON.stringify(store));
 
 function cssLink() {
   const l = document.createElement("link");
   l.rel = "stylesheet";
-  l.href = new URL("./check.css", import.meta.url).href;
+  l.href = new URL("./check.css?v=6", import.meta.url).href;
   document.head.append(l);
 }
 
@@ -142,7 +155,10 @@ export function initCheck({ getMemos }) {
   dialog.innerHTML = `
     <h2>確認モード（ステージング）</h2>
     <p class="muted">上から順に試して、○ か × を付けてください。自動で分かることは、項目の下に出ています。最後に「結果を共有」で Markdown にします。</p>
+    <p id="check-login" class="muted"></p>
     <div class="check-devices" role="group" aria-label="端末"></div>
+    <p class="muted">ブラウザは自分で選ぶ。基本は Chrome。Comet は端末の表示が Chrome と同じになる。</p>
+    <div class="check-devices" role="group" aria-label="ブラウザ"></div>
     <div class="check-actions"><button type="button" id="check-refresh" class="link">測り直す</button>
     <button type="button" id="check-export" class="record">結果を共有</button></div>
     <div id="check-list"></div>
@@ -150,31 +166,51 @@ export function initCheck({ getMemos }) {
   document.body.append(dialog);
   const list = dialog.querySelector("#check-list");
   let facts = null;
-  const devices = dialog.querySelector(".check-devices");
+  const [devices, browsers] = dialog.querySelectorAll(".check-devices");
   let device = localStorage.getItem(DEVICE_KEY) || defaultDevice(navigator.userAgent);
+  let browser = localStorage.getItem(BROWSER_KEY) || defaultBrowser(navigator.userAgent);
   const deviceLabel = () => DEVICES.find((d) => d.id === device)?.label ?? "全部";
+  const browserChoices = () => {
+    const store = loadStore();
+    return store.browsers.legacy
+      ? [...BROWSERS, { id: "legacy", label: "以前の結果" }]
+      : BROWSERS;
+  };
+  const browserLabel = () => browserChoices().find((b) => b.id === browser)?.label ?? "Chrome（基本）";
 
-  function renderDevices() {
+  function renderChoices(parent, rows, current, onPick) {
     const frag = document.createDocumentFragment();
-    for (const d of DEVICES) {
+    for (const row of rows) {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = `${d.label}（${itemsFor(d.id).length}）`;
-      b.className = d.id === device ? "chosen" : "";
-      b.setAttribute("aria-pressed", String(d.id === device));
-      b.addEventListener("click", () => {
-        device = d.id;
-        localStorage.setItem(DEVICE_KEY, device);
-        render();
-      });
+      b.textContent = row.count == null ? row.label : `${row.label}（${row.count}）`;
+      b.className = row.id === current ? "chosen" : "";
+      b.setAttribute("aria-pressed", String(row.id === current));
+      b.addEventListener("click", () => onPick(row.id));
       frag.append(b);
     }
-    devices.replaceChildren(frag);
+    parent.replaceChildren(frag);
   }
 
   function render() {
-    renderDevices();
-    const results = loadResults();
+    if (!browserChoices().some((b) => b.id === browser)) browser = "chrome";
+    renderChoices(devices, DEVICES.map((d) => ({ ...d, count: itemsFor(d.id).length })), device, (id) => {
+      device = id;
+      localStorage.setItem(DEVICE_KEY, device);
+      render();
+    });
+    renderChoices(browsers, browserChoices(), browser, (id) => {
+      browser = id;
+      localStorage.setItem(BROWSER_KEY, browser);
+      render();
+    });
+    const results = loadStore().browsers[browser] ?? {};
+    const login = dialog.querySelector("#check-login");
+    if (facts) {
+      login.textContent = facts.token
+        ? "ログイン: はい。このブラウザはサーバに送れます。"
+        : "ログイン: いいえ。このブラウザはサーバに送られません。スマホでログインしていても、この画面には入りません。";
+    }
     const frag = document.createDocumentFragment();
     for (const it of itemsFor(device)) {
       const r = results[it.id] ?? {};
@@ -204,9 +240,11 @@ export function initCheck({ getMemos }) {
         b.textContent = label;
         b.className = r.result === v ? "chosen" : "";
         b.addEventListener("click", () => {
-          const all = loadResults();
-          all[it.id] = { ...(all[it.id] ?? {}), result: v, at: new Date().toISOString() };
-          saveResults(all);
+          const store = loadStore();
+          const cur = store.browsers[browser] ?? {};
+          cur[it.id] = { ...(cur[it.id] ?? {}), result: v, at: new Date().toISOString() };
+          store.browsers[browser] = cur;
+          saveStore(store);
           render();
         });
         row.append(b);
@@ -217,9 +255,11 @@ export function initCheck({ getMemos }) {
       note.setAttribute("aria-label", `${it.id} のメモ`);
       note.value = r.note ?? "";
       note.addEventListener("change", () => {
-        const all = loadResults();
-        all[it.id] = { ...(all[it.id] ?? {}), note: note.value };
-        saveResults(all);
+        const store = loadStore();
+        const cur = store.browsers[browser] ?? {};
+        cur[it.id] = { ...(cur[it.id] ?? {}), note: note.value };
+        store.browsers[browser] = cur;
+        saveStore(store);
       });
       node.append(row, note);
       frag.append(node);
@@ -242,7 +282,8 @@ export function initCheck({ getMemos }) {
   dialog.querySelector("#check-export").addEventListener("click", async () => {
     if (!facts) await refresh();
     const stamp = facts.at.slice(0, 16).replace(/[-:T]/g, "");
-    await shareOrDownload(`check-${stamp}.md`, toMarkdown(facts, loadResults(), itemsFor(device), deviceLabel()));
+    const heading = `${deviceLabel()}・${browserLabel()}`;
+    await shareOrDownload(`check-${stamp}.md`, toMarkdown(facts, loadStore().browsers[browser] ?? {}, itemsFor(device), heading));
   });
   gatherFacts(getMemos).then((f) => { facts = f; }).catch(() => {});
 }

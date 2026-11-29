@@ -12,6 +12,7 @@ zip の中は <フォルダ>/pwa/（画面）と <フォルダ>/api/（CGI）。
 import argparse
 import json
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,7 +41,9 @@ def files(with_check):
 
 
 def _info(name, mode):
-    info = zipfile.ZipInfo(name, date_time=(2026, 11, 28, 0, 0, 0))
+    # 毎回いまの時刻にする。固定だとサーバの更新日時が変わらず、スマホが数時間、古い画面を使い続ける。
+    now = datetime.now()
+    info = zipfile.ZipInfo(name, date_time=(now.year, now.month, now.day, now.hour, now.minute, now.second // 2 * 2))
     info.create_system = 3  # Unix
     info.external_attr = (0o100000 | mode) << 16
     info.compress_type = zipfile.ZIP_DEFLATED

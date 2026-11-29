@@ -4,7 +4,7 @@ import {
   compareMemos, dayKey, dayLabel, hm, isAsk, makeId, parseMarkdown, toMarkdownByMonth, ymd,
 } from "./format.js";
 import { addMany, allMemos, askPersist, clearAll, putMemo } from "./store.js";
-import { fetchAnswers, isConnected, pushMemos, requestAnswer } from "./sync.js";
+import { fetchAnswers, hasToken, isConnected, pushMemos, requestAnswer } from "./sync.js";
 import { displayText, evidenceNode, idsIn } from "./evidence.js";
 import { shareOrDownload } from "./share.js";
 import { initSelf } from "./self.js";
@@ -18,7 +18,7 @@ const el = {
   form: $("form"), input: $("input"), ask: $("ask"),
   contBanner: $("cont-banner"), contLabel: $("cont-label"), contCancel: $("cont-cancel"),
   memoOnly: $("memo-only"), toast: $("toast"),
-  menu: $("menu"), menuOpen: $("menu-open"), statusLine: $("status-line"),
+  menu: $("menu"), menuOpen: $("menu-open"), statusLine: $("status-line"), loginLine: $("login-line"),
   exportBtn: $("export"), importInput: $("import"), clearBtn: $("clear"),
 };
 
@@ -323,11 +323,26 @@ function autosize() {
 
 // ---- メニュー（書き出し・取り込み） ------------------------------------------
 
+function loginText() {
+  if (!hasToken()) return "ログインしていません。このブラウザのメモはサーバに送られません。";
+  if (!navigator.onLine) return "ログインしています。いまは電波がないので、戻り次第送ります。";
+  return "";
+}
+
 function updateStatus() {
   const unsent = state.memos.filter((m) => m.author === "me" && !m.synced).length;
-  el.statusLine.textContent =
-    `この端末のメモ ${state.memos.length} 件（未送信 ${unsent} 件）。` +
-    (isConnected() ? "" : "サーバにはまだつないでいません。");
+  const login = loginText();
+  // 古い index.html が残っていると login-line が無い。ここで落とすと、メモは出ているのに
+  // 「起動できませんでした」となり、「✓確認」も付かない。
+  if (el.loginLine) {
+    el.loginLine.hidden = !login;
+    el.loginLine.textContent = login;
+  }
+  if (el.statusLine) {
+    el.statusLine.textContent =
+      `この端末のメモ ${state.memos.length} 件（未送信 ${unsent} 件）。` +
+      (login || "サーバにつながっています。");
+  }
 }
 
 async function exportAll() {
@@ -408,17 +423,23 @@ async function main() {
   el.input.value = localStorage.getItem(DRAFT_KEY) ?? "";
   autosize();
   await load();
-  el.input.focus();
-  trySync();
-  self.refresh(); // 自分像の提案（まとめ処理はサーバで作る）
-  // 確認モードはステージング（memo-staging/）だけ。手元のテストでは ?check で開く。本番の zip には check/ が無い
+  // 確認モードはステージング（memo-staging/）だけ。手元のテストでは ?check で開く。本番の zip には check/ が無い。
+  // 表示の更新より先に付ける。更新が失敗しても、確認ボタンが消えないようにするため。
   if (location.pathname.includes("/memo-staging/") || new URLSearchParams(location.search).has("check")) {
-    import("../check/check.js")
+    import("../check/check.js?v=6")
       .then((m) => m.initCheck({ getMemos: () => state.memos }))
       .catch(() => { /* check/ が無い */ });
   }
+  try {
+    updateStatus();
+    el.input.focus();
+  } catch {
+    /* メモは出ている。起動失敗のトーストにはしない */
+  }
+  trySync();
+  self.refresh(); // 自分像の提案（まとめ処理はサーバで作る）
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() => { /* file:// などでは使えない */ });
+    navigator.serviceWorker.register("sw.js").then((reg) => reg.update()).catch(() => { /* file:// などでは使えない */ });
   }
 }
 
