@@ -28,11 +28,11 @@
      IdentityFile ~/.ssh/sakura_ed25519
      IdentitiesOnly yes
    ```
-4. ssh-agent に鍵を覚えさせる。パスフレーズを毎回打たずに済む。最初の2行は、管理者の PowerShell で1回だけ行う。
+4. ssh-agent に鍵を覚えさせる。パスフレーズを毎回打たずに済む。最初の2行は、管理者の PowerShell で1回だけ行う。`ssh-add` は Windows の OpenSSH を直接呼ぶ。PowerShell の `ssh` が Git のもの（`C:\Program Files\Git\usr\bin\ssh.exe`）だと、ここのエージェントを見ない。
    ```powershell
    Get-Service ssh-agent | Set-Service -StartupType Automatic
    Start-Service ssh-agent
-   ssh-add $HOME\.ssh\sakura_ed25519
+   & $env:SystemRoot\System32\OpenSSH\ssh-add.exe $HOME\.ssh\sakura_ed25519
    ```
 5. 設定ファイルを作る。`tools/server.example.env` を `tools/server.local.env` に写して、`DOMAIN` を書き換える（`*.local.*` は gitignore 済み）。
 6. 確かめる。`ok`、Python 3.8 のパス、`unzip` のパス、`www` が出ればよい。
@@ -91,7 +91,7 @@ AI とつないで実際に動かすのは Android で済ませます。iPhone �
 - 相談・まとめ処理・承認は、サーバも JavaScript も端末によらず同じです。iPhone のブラウザ（WebKit）での動きは、手元の Playwright の E2E で毎回確かめています。
 - iPhone でしか分からないのは、ホーム画面のアプリ・キーボード・余白・共有シート・ファイルの選び方だけです（推測を含む）。
 
-確認モードの上の切り替え（「Android」「借りた iPhone」「手元の PC」「全部」）で、その端末の項目だけを出します。最初は、端末の種類から自動で選びます。項目と端末の対応は `app/check/items.js` にあります。
+確認モードの上の切り替え（「Android」「借りた iPhone」「手元の PC」「全部」）で、その端末の項目だけを出します。最初は、端末の種類から自動で選びます。その下の「ブラウザ」は自分で選びます。基本は Chrome です。それ以外は、差が出たものだけを抜粋しています（Comet、Samsung Internet、Firefox、Safari）。Comet は端末の表示が Chrome と同じになるので、自動では分かれません。選んだブラウザごとに ○× を残し、結果の Markdown の見出しにブラウザ名を入れます。項目と端末の対応は `app/check/items.js` にあります。
 
 | 端末 | 項目 |
 |---|---|

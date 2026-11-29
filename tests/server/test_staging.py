@@ -235,7 +235,7 @@ class SakuraTest(unittest.TestCase):
         seen = []
         r._run = lambda argv, capture=False, tty=False: seen.append(argv) or ""
         r.ssh("cd ~/www && echo 'x'")
-        self.assertEqual(seen[0][:4], ["ssh", "-o", "BatchMode=yes", "sakura"])
+        self.assertEqual(seen[0][:4], [sakura.ssh_bin("ssh"), "-o", "BatchMode=yes", "sakura"])
         self.assertEqual(seen[0][4], "sh -c 'cd ~/www && echo '\"'\"'x'\"'\"''")
 
 

@@ -27,7 +27,9 @@
     DOMAIN=example.sakura.ne.jp     # 公開の URL のドメイン
     WWW_DIR=www                     # ホームから見た公開フォルダ
 
-標準ライブラリだけ。Windows の OpenSSH（ssh / scp）を使う。
+標準ライブラリだけ。Windows では System32 の OpenSSH（ssh / scp）を直接使う。
+PATH の先頭が Git の ssh だと、Windows の ssh-agent に入れた鍵を見ず、
+BatchMode ではパスフレーズも聞けないため、公開鍵を受け取ったあと署名で落ちる。
 """
 
 import argparse
@@ -40,6 +42,15 @@ import subprocess
 import sys
 import webbrowser
 from pathlib import Path
+
+def ssh_bin(name):
+    """ssh / scp の実行ファイル。Windows は Git の ssh を避けて System32 の OpenSSH を使う。"""
+    if sys.platform == "win32":
+        exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "OpenSSH" / (name + ".exe")
+        if exe.is_file():
+            return str(exe)
+    return name
+
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True  # tools/__pycache__ を作らない
@@ -125,11 +136,11 @@ class Runner:
 
     def ssh(self, script, capture=False, tty=False):
         # サーバのログインシェルが csh でも同じに動くよう、sh に渡す
-        argv = ["ssh"] + (["-t"] if tty else ["-o", "BatchMode=yes"]) + [self.host, "sh -c " + shlex.quote(script)]
+        argv = [ssh_bin("ssh")] + (["-t"] if tty else ["-o", "BatchMode=yes"]) + [self.host, "sh -c " + shlex.quote(script)]
         return self._run(argv, capture=capture, tty=tty)
 
     def scp(self, local_paths, remote_dir):
-        argv = ["scp", "-q", "-o", "BatchMode=yes"] + [str(p) for p in local_paths] + ["%s:%s" % (self.host, remote_dir)]
+        argv = [ssh_bin("scp"), "-q", "-o", "BatchMode=yes"] + [str(p) for p in local_paths] + ["%s:%s" % (self.host, remote_dir)]
         return self._run(argv)
 
 
@@ -253,11 +264,13 @@ def write_qr_page(url, label, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     page = """<!doctype html><meta charset="utf-8"><title>QR: {label}</title>
 <style>body{{font-family:system-ui,sans-serif;text-align:center;margin:24px}}#qr svg{{width:min(80vw,420px);height:auto}}</style>
-<h1>{label}</h1><p>スマホのカメラで読むと、ログインした状態で開きます。人に見せないでください。</p>
-<div id="qr"></div><p><small>読んだら、このファイル（{name}）は消してかまいません。</small></p>
+<h1>{label}</h1><p>スマホはカメラで読む。このパソコンのブラウザでログインするときは、下のリンクを押す。人に見せないでください。</p>
+<div id="qr"></div><p><a id="open">このブラウザで開く</a></p>
+<p><small>読んだら、このファイル（{name}）は消してかまいません。</small></p>
 <script>{js}</script>
 <script>const url = {url}; const q = qrcode(0, "M"); q.addData(url); q.make();
-document.getElementById("qr").innerHTML = q.createSvgTag({{ cellSize: 8, margin: 4 }});</script>
+document.getElementById("qr").innerHTML = q.createSvgTag({{ cellSize: 8, margin: 4 }});
+document.getElementById("open").href = url;</script>
 """.format(label=html.escape(label), name=html.escape(path.name), js=QR_JS.read_text(encoding="utf-8"),
            url=json.dumps(url))
     with open(path, "w", encoding="utf-8", newline="\n") as f:

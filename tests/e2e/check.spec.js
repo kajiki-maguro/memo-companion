@@ -45,7 +45,7 @@ test("項目に ○× とメモを付けると残り、結果を Markdown で書
   ]);
   expect(download.suggestedFilename()).toMatch(/^check-\d{12}\.md$/);
   const text = await (await download.createReadStream()).toArray().then((c) => Buffer.concat(c).toString("utf8"));
-  expect(text).toMatch(/^## 確認の結果（全部・\d{4}-\d{2}-\d{2} \d{2}:\d{2}）/);
+  expect(text).toMatch(/^## 確認の結果（全部・(?:Chrome（基本）|Safari)・\d{4}-\d{2}-\d{2} \d{2}:\d{2}）/);
   expect(text).toContain("| S4 | 1件記録すると、時刻の横の ● が消える | × | メモ 1 件、未送信 1 件 | ● が消えない \\| 3回試した |");
   expect(text).toContain("| P4 | 入力欄をタップしても、キーボードで入力欄やボタンが隠れない | ○ |");
   expect(text).toContain("| S12 |");
@@ -85,4 +85,26 @@ test("端末の種類で項目を絞る。借りた iPhone は iPhone でしか�
   expect(text).toMatch(/^## 確認の結果（手元の PC・/);
   expect(text).toContain("| S10 |");
   expect(text).not.toContain("| S4 |");
+});
+
+test("ブラウザごとに ○× を分けて残す", async ({ page }) => {
+  await page.goto("./?check");
+  await page.locator("#check-open").click();
+  const dialog = page.locator("#check");
+  await dialog.getByRole("button", { name: /^全部/ }).click();
+  await dialog.getByRole("button", { name: "Chrome（基本）" }).click();
+  const s4 = dialog.locator('article[data-id="S4"]');
+  await s4.getByRole("button", { name: "× だめ" }).click();
+  await expect(s4).toHaveClass(/ng/);
+
+  await dialog.getByRole("button", { name: "Comet", exact: true }).click();
+  await expect(dialog.locator('article[data-id="S4"]')).not.toHaveClass(/ng/);
+  await dialog.locator('article[data-id="S4"]').getByRole("button", { name: "− とばす" }).click();
+
+  await page.reload();
+  await page.locator("#check-open").click();
+  await expect(dialog.getByRole("button", { name: "Comet", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.locator('article[data-id="S4"]')).toHaveClass(/skip/);
+  await dialog.getByRole("button", { name: "Chrome（基本）" }).click();
+  await expect(dialog.locator('article[data-id="S4"]')).toHaveClass(/ng/);
 });

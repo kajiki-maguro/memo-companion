@@ -1,6 +1,6 @@
 // オフラインでも開けるように、画面のファイルだけを端末に置いておく。
 // メモ本体は IndexedDB にあるので、ここでは扱わない。ファイルを変えたら VERSION を上げる。
-const VERSION = "v4";
+const VERSION = "v6";
 const CACHE = `memo-companion-shell-${VERSION}`;
 const SHELL = [
   "./",
@@ -38,7 +38,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   if (new URL(req.url).pathname.includes("/api/")) return;
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: "no-cache" })
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
