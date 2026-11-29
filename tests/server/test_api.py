@@ -109,6 +109,17 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(api.handle("POST", self.token, b"{", self.root)[0], "400 Bad Request")
         self.assertEqual(api.handle("POST", self.token, b'{"memos": 1}', self.root)[0], "400 Bad Request")
 
+    def test_端末の一覧と取り消し(self):
+        other = tokens.add(self.root, "借りたiPhone")
+        self.assertEqual([d[0] for d in tokens.devices(self.root)], ["テスト端末", "借りたiPhone"])
+        self.assertTrue(tokens.is_valid(self.root, other))
+        self.assertEqual(tokens.revoke(self.root, "借りたiPhone"), 1)
+        self.assertFalse(tokens.is_valid(self.root, other))  # 取り消した端末では入れない
+        self.assertTrue(tokens.is_valid(self.root, self.token))  # ほかの端末は残る
+        self.assertEqual(tokens.revoke(self.root, "無い端末"), 0)
+        self.assertEqual(self.post([memo("m-20261107-0854", ts(2026, 11, 7, 8, 54), "x")], token=other)[0],
+                         "401 Unauthorized")
+
     def test_トークンはハッシュだけを書く(self):
         with open(os.path.join(self.root, "tokens.txt"), encoding="utf-8") as f:
             self.assertNotIn(self.token, f.read())

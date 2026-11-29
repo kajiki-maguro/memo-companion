@@ -48,6 +48,9 @@
 ```powershell
 python tools/sakura.py deploy                   # zip を作って上げて展開する（ステージング・偽の AI）
 python tools/sakura.py token "わたしのiPhone"     # トークンを作り、QR を手元のブラウザに出す（URL は画面に出さない）
+python tools/sakura.py revoke "借りたiPhone"      # 端末のログインを取り消す（使い終わったら）
+python tools/sakura.py devices                  # 登録してある端末の一覧（トークンそのものは出ない）
+python tools/sakura.py status                   # S1（.cgi が 755）・S8（__pycache__ が無い）・S9（700 と 600）・今日のリクエスト数
 python tools/sakura.py seed                     # ダミー人物のメモを置く
 python tools/sakura.py run digest --max 21      # ダイジェスト（偽の AI ならリクエストは使わない）
 python tools/sakura.py run reflect all --days 60
@@ -81,14 +84,36 @@ python tools/sakura.py deploy --ai real
 - 人は ○／×／− とメモを付けます。結果はその端末に残ります。最後に「結果を共有」で Markdown の表にして、チャットや `docs/server.md` に貼ります。
 - 項目は `app/check/items.js` にあります。`docs/server.md` と `docs/pwa.md` の表を変えたら、こちらもそろえます。
 
-## 1回目の進め方（人。約60分）
+## 端末の分け方
+AI とつないで実際に動かすのは Android で済ませます。iPhone は借りて、iPhone でしか分からない画面だけを見ます（40分以内）。
+
+理由は2つです。
+- 相談・まとめ処理・承認は、サーバも JavaScript も端末によらず同じです。iPhone のブラウザ（WebKit）での動きは、手元の Playwright の E2E で毎回確かめています。
+- iPhone でしか分からないのは、ホーム画面のアプリ・キーボード・余白・共有シート・ファイルの選び方だけです（推測を含む）。
+
+確認モードの上の切り替え（「Android」「借りた iPhone」「手元の PC」「全部」）で、その端末の項目だけを出します。最初は、端末の種類から自動で選びます。項目と端末の対応は `app/check/items.js` にあります。
+
+| 端末 | 項目 |
+|---|---|
+| 手元の PC | S1, S2, S6, S8, S9, S10, S11, S15（`tools/sakura.py` の出力を見る。確認スクリプトができたら自動にする） |
+| Android | S3〜S5, S12〜S14, S16〜S18, P2〜P5, P7, P8, P9d |
+| 借りた iPhone | S13（「ファイルに保存」）, S16（偽の AI で1回だけ）, P2, **P9（ホーム画面のアプリでのログイン）**, P4, P5, P7, P9d, P10（記事用のスクリーンショット） |
+
+S7（違うトークンでは保存されない）は、手元のテストと、これから作る確認スクリプトで見ます。
+
+## 1回目の進め方（人。Android。約80分）
 1. SSH の準備（上。最初だけ）
-2. `deploy` → `seed` → `token "わたしのiPhone"` → スマホで QR を読む
-3. スマホで「✓確認」を開き、上から順に試す
-   - S12 の前に、手元で `run digest --max 21` と `run reflect all --days 60` を動かす
-4. 偽の AI で一通り通ったら、`copy-secrets` → `deploy --ai real` で、S15〜S17 だけ本物の AI で試す（約25リクエスト。ダイジェストを作り直すなら `run digest --max 21 --force`）
-5. 「結果を共有」で Markdown を作り、チャットに貼る
-6. 終わったら `clean`
+2. `deploy` → `seed` → `token "わたしのAndroid"` → Android で QR を読む → ホーム画面に追加
+3. 手元で `run digest --max 21` → `run reflect all --days 60` → `status`（偽の AI なのでリクエストは使わない）
+4. Android で「✓確認」を開き、「Android」の項目を上から試す。PC の項目は「手元の PC」に切り替えて付ける
+5. 本物の AI で試す: `copy-secrets` → `deploy --ai real` → `run digest --max 21 --force` → `run reflect all --days 60` → S12 と S15〜S17 を見直す（約25リクエスト）
+6. 「結果を共有」で Markdown を作り、チャットに貼る
+7. 終わったら `clean`
+
+## 借りた iPhone（40分以内）
+- 前の日までに、ステージングで提案と相談の返事を作っておきます。スクリーンショットがそれらしく見えるようにするためです。偽の AI のままでよいです。
+- `token "借りたiPhone"` → QR を読む → ホーム画面に追加 → 「✓確認」の「借りた iPhone」の項目だけを試す → スクリーンショット（ダミー人物の画面だけ）
+- **片付け**: `revoke "借りたiPhone"` → iPhone のホーム画面のアプリを消す → 設定の Safari で、履歴と Web サイトのデータを消す
 
 ## AI に動かしてもらうとき（案。まだ設定していない）
 - Claude Code の許可には `python tools/sakura.py *` だけを足し、本番に触る `python tools/sakura.py --prod *` は許可しない。`ssh` や `scp` を直接使うことも許可しない。

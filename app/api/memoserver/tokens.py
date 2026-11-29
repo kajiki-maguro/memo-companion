@@ -56,9 +56,54 @@ def add(root, label):
     return token
 
 
+def devices(root):
+    """登録してある端末の一覧 [(名前, 作った日時)]。ハッシュは返さない。"""
+    if not has_any(root):
+        return []
+    out = []
+    with open(_path(root), encoding="utf-8") as f:
+        for line in f:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) >= 2 and parts[0].strip():
+                out.append((parts[1], parts[2] if len(parts) > 2 else ""))
+    return out
+
+
+def revoke(root, label):
+    """その名前の端末のログインを取り消す（行を消す）。戻り値は消した数。"""
+    if not has_any(root):
+        return 0
+    with open(_path(root), encoding="utf-8") as f:
+        lines = f.readlines()
+    keep = [l for l in lines if not (len(l.split("\t")) >= 2 and l.split("\t")[1] == label)]
+    removed = len(lines) - len(keep)
+    if removed:
+        tmp = _path(root) + ".tmp"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.writelines(keep)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, _path(root))
+    return removed
+
+
+USAGE = ("使い方: python3 -B -m memoserver.tokens add 端末の名前 [PWA の URL]\n"
+         "        python3 -B -m memoserver.tokens list\n"
+         "        python3 -B -m memoserver.tokens revoke 端末の名前")
+
+
 def main(argv):
+    if argv[:1] == ["list"]:
+        items = devices(data_dir())
+        for label, at in items:
+            print("%s\t%s" % (label, at))
+        print("端末 %d 台" % len(items))
+        return 0
+    if argv[:1] == ["revoke"] and len(argv) >= 2:
+        n = revoke(data_dir(), argv[1])
+        print("「%s」のログインを %d 件取り消しました" % (argv[1], n))
+        return 0 if n else 1
     if len(argv) < 2 or argv[0] != "add":
-        print("使い方: python3 -m memoserver.tokens add 端末の名前 [PWA の URL]")
+        print(USAGE)
         return 2
     token = add(data_dir(), argv[1])
     if len(argv) >= 3:

@@ -19,3 +19,6 @@
   width: 100%; font: inherit; font-size: 13px; color: inherit; background: var(--bg);
   border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px;
 }
+.check-devices { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.check-devices button { border: 1px solid var(--line); background: var(--bg); border-radius: 14px; padding: 4px 10px; font-size: 13px; }
+.check-devices button.chosen { border-color: var(--accent); background: var(--ai); font-weight: bold; }

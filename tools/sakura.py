@@ -7,6 +7,9 @@
     python tools/sakura.py deploy                 # zip を作って上げて展開する（ステージング・偽の AI）
     python tools/sakura.py deploy --ai real       # ステージングで本物の AI Engine を使う
     python tools/sakura.py token "わたしのiPhone"   # 端末のトークンを作り、QR を手元のブラウザに出す
+    python tools/sakura.py revoke "借りたiPhone"    # 端末のログインを取り消す（使い終わったら）
+    python tools/sakura.py devices                # 登録してある端末の一覧
+    python tools/sakura.py status                 # S1・S8・S9（パーミッションと __pycache__）と、今日のリクエスト数
     python tools/sakura.py seed                   # ダミー人物のメモを置く（ステージングだけ）
     python tools/sakura.py run digest --max 21    # まとめ処理・相談のコマンド（memoserver.<名前>）
     python tools/sakura.py run reflect all --days 60
@@ -188,6 +191,27 @@ class Sakura:
             webbrowser.open(page.as_uri())
         return page
 
+    def revoke(self, label):
+        """端末のログインを取り消す（借りた iPhone などを、使い終わったら消す）。"""
+        if not label or "\n" in label or "\t" in label:
+            raise SakuraError("端末の名前が違う")
+        self.r.ssh("cd %s && python3 -B -m memoserver.tokens revoke %s" % (self.api, shlex.quote(label)))
+
+    def devices(self):
+        self.r.ssh("cd %s && python3 -B -m memoserver.tokens list" % self.api)
+
+    def status(self):
+        """S1（.cgi が 755）・S8（__pycache__ が無い）・S9（置き場が 700、ファイルが 600）を1回で見る。"""
+        www = "~/" + self.conf["WWW_DIR"]
+        self.r.ssh(
+            "cd {www}/{folder}/api && echo '[S1] CGI のパーミッション（-rwxr-xr-x ならよい）' && ls -l *.cgi; "
+            "echo '[S8] 公開フォルダの __pycache__（何も出なければよい）'; find {www}/{folder} -name __pycache__ -type d; "
+            "echo '[S9] データの置き場（drwx------ と -rw------- ならよい）'; ls -ld ~/{data}; "
+            "find ~/{data} -type f ! -perm 600 -exec ls -l {{}} + | sed 's/^/600 でない: /'; "
+            "echo '[AI] 今日のリクエスト（偽の AI は fake と付く）'; "
+            "grep -c \"$(date +%Y-%m-%d)\" ~/{data}/requests.jsonl 2>/dev/null || echo 0".format(
+                www=www, folder=self.folder, data=self.data))
+
     def seed(self):
         self.staging_only("seed")
         files = sorted(DUMMY.glob("*.md"))
@@ -254,6 +278,10 @@ def main(argv=None):
     t.add_argument("--show-url", action="store_true", help="QR に加えて URL も表示する（人に見せない）")
     t.add_argument("--no-open", action="store_true", help="ブラウザで QR を開かない")
     sub.add_parser("seed")
+    rv = sub.add_parser("revoke")
+    rv.add_argument("label")
+    sub.add_parser("devices")
+    sub.add_parser("status")
     r = sub.add_parser("run")
     r.add_argument("module", choices=sorted(MODULES))
     r.add_argument("args", nargs=argparse.REMAINDER)
@@ -275,6 +303,12 @@ def main(argv=None):
             s.deploy(args.ai)
         elif args.cmd == "token":
             s.token(args.label, args.show_url, not args.no_open)
+        elif args.cmd == "revoke":
+            s.revoke(args.label)
+        elif args.cmd == "devices":
+            s.devices()
+        elif args.cmd == "status":
+            s.status()
         elif args.cmd == "seed":
             s.seed()
         elif args.cmd == "run":

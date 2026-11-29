@@ -6,9 +6,10 @@
 // 画面が自分で測って表示する。人は見た目と操作の結果だけを ○／× で付ける。結果は Markdown にして共有する。
 import { fetchSelf, hasToken, isConnected } from "../pwa/sync.js";
 import { shareOrDownload } from "../pwa/share.js";
-import { ITEMS } from "./items.js";
+import { DEVICES, ITEMS, defaultDevice, itemsFor } from "./items.js";
 
 const RESULTS_KEY = "memo-companion.check-results";
+const DEVICE_KEY = "memo-companion.check-device";
 const FIRST_KEY = "memo-companion.first-open";
 
 const loadResults = () => JSON.parse(localStorage.getItem(RESULTS_KEY) ?? "{}");
@@ -103,11 +104,11 @@ export function hint(key, f) {
   }
 }
 
-export function toMarkdown(facts, results, items = ITEMS) {
+export function toMarkdown(facts, results, items = ITEMS, deviceLabel = "全部") {
   const mark = { ok: "○", ng: "×", skip: "−" };
   const esc = (s) => String(s ?? "").replaceAll("|", "\\|").replaceAll("\n", " ");
   const lines = [
-    `## 確認の結果（${facts.at.slice(0, 16).replace("T", " ")}）`,
+    `## 確認の結果（${deviceLabel}・${facts.at.slice(0, 16).replace("T", " ")}）`,
     "",
     `- 端末: ${facts.ua}`,
     `- ホーム画面から: ${yesNo(facts.standalone)}／Service Worker: ${yesNo(facts.sw)}／保存の設定: ${yesNo(facts.persisted)}／共有シート: ${yesNo(facts.canShareFiles)}／ダークモード: ${yesNo(facts.dark)}`,
@@ -141,6 +142,7 @@ export function initCheck({ getMemos }) {
   dialog.innerHTML = `
     <h2>確認モード（ステージング）</h2>
     <p class="muted">上から順に試して、○ か × を付けてください。自動で分かることは、項目の下に出ています。最後に「結果を共有」で Markdown にします。</p>
+    <div class="check-devices" role="group" aria-label="端末"></div>
     <div class="check-actions"><button type="button" id="check-refresh" class="link">測り直す</button>
     <button type="button" id="check-export" class="record">結果を共有</button></div>
     <div id="check-list"></div>
@@ -148,11 +150,33 @@ export function initCheck({ getMemos }) {
   document.body.append(dialog);
   const list = dialog.querySelector("#check-list");
   let facts = null;
+  const devices = dialog.querySelector(".check-devices");
+  let device = localStorage.getItem(DEVICE_KEY) || defaultDevice(navigator.userAgent);
+  const deviceLabel = () => DEVICES.find((d) => d.id === device)?.label ?? "全部";
+
+  function renderDevices() {
+    const frag = document.createDocumentFragment();
+    for (const d of DEVICES) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = `${d.label}（${itemsFor(d.id).length}）`;
+      b.className = d.id === device ? "chosen" : "";
+      b.setAttribute("aria-pressed", String(d.id === device));
+      b.addEventListener("click", () => {
+        device = d.id;
+        localStorage.setItem(DEVICE_KEY, device);
+        render();
+      });
+      frag.append(b);
+    }
+    devices.replaceChildren(frag);
+  }
 
   function render() {
+    renderDevices();
     const results = loadResults();
     const frag = document.createDocumentFragment();
-    for (const it of ITEMS) {
+    for (const it of itemsFor(device)) {
       const r = results[it.id] ?? {};
       const node = document.createElement("article");
       node.className = `check-item ${r.result ?? ""}`;
@@ -218,7 +242,7 @@ export function initCheck({ getMemos }) {
   dialog.querySelector("#check-export").addEventListener("click", async () => {
     if (!facts) await refresh();
     const stamp = facts.at.slice(0, 16).replace(/[-:T]/g, "");
-    await shareOrDownload(`check-${stamp}.md`, toMarkdown(facts, loadResults()));
+    await shareOrDownload(`check-${stamp}.md`, toMarkdown(facts, loadResults(), itemsFor(device), deviceLabel()));
   });
   gatherFacts(getMemos).then((f) => { facts = f; }).catch(() => {});
 }

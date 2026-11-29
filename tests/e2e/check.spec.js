@@ -19,6 +19,7 @@ test("項目に ○× とメモを付けると残り、結果を Markdown で書
   await page.locator("#check-open").click();
   const dialog = page.locator("#check");
   await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /^全部/ }).click(); // 端末の絞り込みは下の別のテストで見る
   // 自動で分かること（ここではログインしていない、ホーム画面からではない）
   const s4 = dialog.locator('article[data-id="S4"]');
   await expect(s4.locator(".auto")).toHaveText("自動: メモ 1 件、未送信 1 件");
@@ -44,9 +45,44 @@ test("項目に ○× とメモを付けると残り、結果を Markdown で書
   ]);
   expect(download.suggestedFilename()).toMatch(/^check-\d{12}\.md$/);
   const text = await (await download.createReadStream()).toArray().then((c) => Buffer.concat(c).toString("utf8"));
-  expect(text).toMatch(/^## 確認の結果（\d{4}-\d{2}-\d{2} \d{2}:\d{2}）/);
+  expect(text).toMatch(/^## 確認の結果（全部・\d{4}-\d{2}-\d{2} \d{2}:\d{2}）/);
   expect(text).toContain("| S4 | 1件記録すると、時刻の横の ● が消える | × | メモ 1 件、未送信 1 件 | ● が消えない \\| 3回試した |");
   expect(text).toContain("| P4 | 入力欄をタップしても、キーボードで入力欄やボタンが隠れない | ○ |");
   expect(text).toContain("| S12 |");
   expect(text).toMatch(/\| S12 \| .* \| 未 \|/);
+});
+
+test("端末の種類で項目を絞る。借りた iPhone は iPhone でしか分からない項目だけ", async ({ page }, testInfo) => {
+  await page.goto("./?check");
+  await page.locator("#check-open").click();
+  const dialog = page.locator("#check");
+  const ids = () => dialog.locator("article.check-item").evaluateAll((els) => els.map((e) => e.dataset.id));
+
+  // 最初は端末の種類から選ぶ（iPhone 13 の設定 → 借りた iPhone、Pixel 7 → Android）
+  const iphone = testInfo.project.name.startsWith("iphone");
+  await expect(dialog.getByRole("button", { name: iphone ? /^借りた iPhone/ : /^Android/ })).toHaveAttribute("aria-pressed", "true");
+
+  await dialog.getByRole("button", { name: /^借りた iPhone/ }).click();
+  expect(await ids()).toEqual(["S13", "S16", "P2", "P9", "P4", "P5", "P7", "P9d", "P10"]);
+  await dialog.getByRole("button", { name: /^Android/ }).click();
+  const android = await ids();
+  expect(android).toContain("S17");
+  expect(android).not.toContain("P9");
+  expect(android).not.toContain("S1");
+  await dialog.getByRole("button", { name: /^手元の PC/ }).click();
+  expect(await ids()).toEqual(["S1", "S2", "S6", "S8", "S9", "S10", "S11", "S15"]);
+
+  // 選んだ端末は開き直しても残り、書き出しはその端末の項目だけ
+  await page.reload();
+  await page.locator("#check-open").click();
+  await expect(dialog.getByRole("button", { name: /^手元の PC/ })).toHaveAttribute("aria-pressed", "true");
+  await page.evaluate(() => { navigator.canShare = undefined; });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "結果を共有" }).click(),
+  ]);
+  const text = await (await download.createReadStream()).toArray().then((c) => Buffer.concat(c).toString("utf8"));
+  expect(text).toMatch(/^## 確認の結果（手元の PC・/);
+  expect(text).toContain("| S10 |");
+  expect(text).not.toContain("| S4 |");
 });

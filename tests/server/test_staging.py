@@ -215,6 +215,21 @@ class SakuraTest(unittest.TestCase):
         self.assertNotIn("secrets.env", script)
         self.assertNotIn("~/memo-companion-data/", script)
 
+    def test_revoke_と_devices_と_status(self):
+        s, r = self.make()
+        s.revoke("借りた iPhone")
+        self.assertEqual(r.calls[-1][1], "cd ~/www/memo-staging/api && python3 -B -m memoserver.tokens revoke '借りた iPhone'")
+        s.devices()
+        self.assertEqual(r.calls[-1][1], "cd ~/www/memo-staging/api && python3 -B -m memoserver.tokens list")
+        s.status()
+        script = r.calls[-1][1]
+        for part in ("[S1]", "[S8]", "[S9]", "ls -l *.cgi", "find ~/www/memo-staging -name __pycache__",
+                     "ls -ld ~/memo-companion-staging-data", "! -perm 600"):
+            self.assertIn(part, script)
+        for bad in ("", "a\nb", "a\tb"):
+            with self.assertRaises(sakura.SakuraError):
+                s.revoke(bad)
+
     def test_ssh_はシェルの違いを避けて_sh_に渡す(self):
         r = sakura.Runner("sakura", dry_run=True, out=lambda *_: None)
         seen = []
