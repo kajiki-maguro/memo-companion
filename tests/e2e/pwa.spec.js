@@ -192,6 +192,7 @@ test.describe("サーバへの送信", () => {
     const got = [];
     await page.route("**/app/api/memos.cgi", async (route) => {
       const req = route.request();
+      if (req.method() === "GET") return route.fulfill({ json: { memos: [] } });
       if (req.headers()["x-memo-token"] !== "test-token") return route.fulfill({ status: 401, json: { error: "x" } });
       const { memos } = req.postDataJSON();
       got.push(...memos);
@@ -213,11 +214,37 @@ test.describe("サーバへの送信", () => {
   });
 
   test("サーバに届かないときは、未送信のまま残す", async ({ page }) => {
-    await page.route("**/app/api/memos.cgi", (route) => route.fulfill({ status: 500, json: { error: "x" } }));
+    await page.route("**/app/api/memos.cgi", (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { memos: [] } });
+      return route.fulfill({ status: 500, json: { error: "x" } });
+    });
     await page.goto("./#token=test-token");
     await input(page).fill("あとで送るメモ");
     await page.getByRole("button", { name: "記録" }).click();
     await expect(toast(page)).toHaveText("保存しました");
     await expect(memos(page).first().locator(".unsent")).toHaveCount(1);
+  });
+
+  test("他の端末の本人のメモを足し、同じ ID の文は変えない", async ({ page }) => {
+    const remote = { id: "m-20261101-0810", at: "2026-11-01 08:10", author: "me", text: "別の端末で書いた" };
+    await page.route("**/app/api/memos.cgi", (route) => {
+      if (route.request().method() === "GET") {
+        return route.fulfill({ json: { memos: [
+          remote,
+          { ...remote, text: "書き換わった文" },
+          { id: "a-20261101-0811", at: "2026-11-01 08:11", author: "ai", text: "返事は足さない" },
+        ] } });
+      }
+      const { memos: got } = route.request().postDataJSON();
+      return route.fulfill({ json: { saved: got.map((m) => m.id), already: [], rejected: [] } });
+    });
+    // beforeEach で既に開いているので、クエリを付けて読み直す（ハッシュだけでは起動し直さない）
+    await page.goto("./?pull=1#token=test-token");
+    await expect(memos(page)).toHaveCount(1);
+    await expect(memos(page).first()).toContainText("別の端末で書いた");
+    await page.reload();
+    await expect(memos(page)).toHaveCount(1);
+    await expect(memos(page).first()).not.toContainText("書き換わった文");
+    await expect(memos(page).first()).not.toContainText("返事は足さない");
   });
 });

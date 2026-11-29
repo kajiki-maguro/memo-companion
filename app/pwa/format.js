@@ -95,6 +95,22 @@ export function toWire(m) {
   return w;
 }
 
+/**
+ * GET memos.cgi の1件 → 端末のメモ。見出しの時刻は、この端末の暦で読む（取り込みと同じ）。
+ * 分までしか無い。読めなければ null。
+ */
+export function fromServer(m) {
+  const hit = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(m?.at ?? "");
+  if (!hit || m.author !== "me" || typeof m.id !== "string" || typeof m.text !== "string") return null;
+  const [, y, mo, d, H, M] = hit;
+  const out = {
+    id: m.id, author: "me", text: m.text, synced: true,
+    ts: new Date(+y, +mo - 1, +d, +H, +M).getTime(),
+  };
+  if (m.cont) out.cont = m.cont;
+  return out;
+}
+
 const HEADER_RE =
   /^### (\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) \| ([^|\s]+) \| (me|ai)((?: \| [a-z]+: [^|]+?)*)\s*$/;
 

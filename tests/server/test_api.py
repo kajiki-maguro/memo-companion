@@ -101,9 +101,56 @@ class ApiTest(unittest.TestCase):
     def test_ログイン(self):
         self.assertEqual(self.post([], token="違う")[0], "401 Unauthorized")
         self.assertEqual(self.post([], token="")[0], "401 Unauthorized")
-        self.assertEqual(api.handle("GET", self.token, b"", self.root)[0], "405 Method Not Allowed")
+        self.assertEqual(api.handle("DELETE", self.token, b"", self.root)[0], "405 Method Not Allowed")
+        self.assertEqual(api.handle("GET", self.token, b"", self.root)[1]["memos"], [])
         with tempfile.TemporaryDirectory() as empty:
             self.assertEqual(api.handle("POST", "x", b"{}", empty)[0], "403 Forbidden")
+
+    def test_他端末の本人のメモを返し_AIの返事は返さない(self):
+        self.post([
+            memo("m-20261107-0854", ts(2026, 11, 7, 8, 54), "スマホで書いた"),
+            memo("m-20261107-2130", ts(2026, 11, 7, 21, 30), "続き", cont="m-20261107-0854"),
+        ])
+        from memoserver import store
+        store.append_reply(self.root, {
+            "ts": ts(2026, 11, 7, 21, 31), "tz": 540, "author": "ai",
+            "re": "m-20261107-2130", "text": "返事は返さない",
+        })
+        status, data = api.handle("GET", self.token, b"", self.root, {})
+        self.assertEqual(status, "200 OK")
+        self.assertEqual([m["id"] for m in data["memos"]], ["m-20261107-0854", "m-20261107-2130"])
+        self.assertEqual(data["memos"][0]["text"], "スマホで書いた")
+        self.assertEqual(data["memos"][1]["cont"], "m-20261107-0854")
+        self.assertNotIn("next", data)
+        self.assertTrue(all(m["author"] == "me" for m in data["memos"]))
+
+        status, page = api.handle("GET", self.token, b"", self.root, {"since": "2026-11-07 08:54", "after": "m-20261107-0854"})
+        self.assertEqual([m["id"] for m in page["memos"]], ["m-20261107-2130"])
+        self.assertEqual(api.handle("GET", self.token, b"", self.root, {"since": "昨日"})[0], "400 Bad Request")
+        self.assertEqual(api.handle("GET", self.token, b"", self.root, {"after": "違う"})[0], "400 Bad Request")
+        self.assertEqual(api.handle("GET", "違う", b"", self.root, {})[0], "401 Unauthorized")
+
+        api.PAGE = 1
+        try:
+            status, first = api.handle("GET", self.token, b"", self.root, {})
+            self.assertEqual(first["memos"][0]["id"], "m-20261107-0854")
+            self.assertEqual(first["next"], {"at": "2026-11-07 08:54", "id": "m-20261107-0854"})
+            nxt = first["next"]
+            status, second = api.handle("GET", self.token, b"", self.root, {"since": nxt["at"], "after": nxt["id"]})
+            self.assertEqual(second["memos"][0]["id"], "m-20261107-2130")
+            self.assertNotIn("next", second)
+        finally:
+            api.PAGE = 500
+
+    def test_GETのCGIも本人のメモだけを返す(self):
+        self.post([memo("m-20261107-0854", ts(2026, 11, 7, 8, 54), "CGI から読む")])
+        env = dict(os.environ, REQUEST_METHOD="GET", CONTENT_LENGTH="0", QUERY_STRING="",
+                   HTTP_X_MEMO_TOKEN=self.token, MEMO_COMPANION_DATA=self.root, PYTHONDONTWRITEBYTECODE="1")
+        out = subprocess.run([sys.executable, os.path.join(ROOT, "app", "api", "memos.cgi")],
+                             input=b"", env=env, stdout=subprocess.PIPE, check=True).stdout
+        head, _, payload = out.partition(b"\r\n\r\n")
+        self.assertIn(b"Status: 200 OK", head)
+        self.assertEqual(json.loads(payload.decode("utf-8"))["memos"][0]["text"], "CGI から読む")
 
     def test_壊れた本文(self):
         self.assertEqual(api.handle("POST", self.token, b"{", self.root)[0], "400 Bad Request")

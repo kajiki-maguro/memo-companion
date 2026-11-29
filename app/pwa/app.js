@@ -4,7 +4,7 @@ import {
   compareMemos, dayKey, dayLabel, hm, isAsk, makeId, parseMarkdown, toMarkdownByMonth, ymd,
 } from "./format.js";
 import { addMany, allMemos, askPersist, clearAll, putMemo } from "./store.js";
-import { fetchAnswers, hasToken, isConnected, pushMemos, requestAnswer } from "./sync.js";
+import { fetchAnswers, hasToken, isConnected, pullMemos, pushMemos, requestAnswer } from "./sync.js";
 import { displayText, evidenceNode, idsIn } from "./evidence.js";
 import { shareOrDownload } from "./share.js";
 import { initSelf } from "./self.js";
@@ -213,12 +213,31 @@ async function record(asAsk) {
 async function trySync() {
   const pending = state.memos.filter((m) => m.author === "me" && !m.synced);
   const done = new Set(await pushMemos(pending));
+  let changed = false;
   if (done.size > 0) {
     for (const m of state.memos) {
       if (done.has(m.id)) { m.synced = true; await putMemo(m); }
     }
-    render({ keepScroll: true });
+    changed = true;
   }
+  // 他の端末で書いた本人のメモ。同じ ID は上書きしない（編集の同期はしない）。AI の返事は取らない。
+  const incoming = await pullMemos();
+  if (incoming.length > 0) {
+    const have = new Set(state.memos.map((m) => m.id));
+    const fresh = [];
+    for (const m of incoming) {
+      if (have.has(m.id)) continue; // 既にある文は変えない
+      have.add(m.id);
+      fresh.push(m);
+    }
+    for (const m of fresh) m.seq = state.seq++;
+    if ((await addMany(fresh)) > 0) {
+      state.memos.push(...fresh);
+      state.memos.sort(compareMemos);
+      changed = true;
+    }
+  }
+  if (changed) render({ keepScroll: true });
   await askPending();
 }
 
@@ -426,7 +445,7 @@ async function main() {
   // 確認モードはステージング（memo-staging/）だけ。手元のテストでは ?check で開く。本番の zip には check/ が無い。
   // 表示の更新より先に付ける。更新が失敗しても、確認ボタンが消えないようにするため。
   if (location.pathname.includes("/memo-staging/") || new URLSearchParams(location.search).has("check")) {
-    import("../check/check.js?v=6")
+    import("../check/check.js?v=7")
       .then((m) => m.initCheck({ getMemos: () => state.memos }))
       .catch(() => { /* check/ が無い */ });
   }

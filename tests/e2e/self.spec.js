@@ -23,6 +23,7 @@ const CARDS = [
 async function fakeServer(page) {
   const srv = { pending: CARDS.map((c) => ({ ...c })), me: [], posts: [], userMdReads: 0 };
   await page.route("**/app/api/memos.cgi", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { memos: [] } });
     const { memos } = route.request().postDataJSON();
     return route.fulfill({ json: { saved: memos.map((m) => m.id), already: [], rejected: [] } });
   });
