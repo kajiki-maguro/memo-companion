@@ -1,0 +1,21 @@
+/* 確認モード（ステージングだけ。check.js） */
+.check-open {
+  border: 1px dashed var(--accent); background: none; color: var(--accent);
+  border-radius: 14px; padding: 2px 8px; font-size: 13px;
+}
+#check { width: min(96vw, 560px); }
+#check-list { max-height: 68dvh; overflow-y: auto; }
+.check-actions { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; }
+.check-item { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: var(--me); }
+.check-item h3 { font-size: 14px; margin: 0 0 4px; }
+.check-item ol { margin: 0 0 4px 1.2em; padding: 0; font-size: 13px; }
+.check-item .auto { font-size: 12px; color: var(--accent); margin: 4px 0; overflow-wrap: anywhere; }
+.check-item.ok { border-color: var(--accent); }
+.check-item.ng { border-color: var(--danger); }
+.check-buttons { display: flex; gap: 6px; margin: 6px 0; }
+.check-buttons button { border: 1px solid var(--line); background: var(--bg); border-radius: 14px; padding: 4px 10px; font-size: 13px; }
+.check-buttons button.chosen { border-color: var(--accent); background: var(--ai); font-weight: bold; }
+.check-item textarea {
+  width: 100%; font: inherit; font-size: 13px; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px;
+}

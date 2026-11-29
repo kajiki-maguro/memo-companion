@@ -411,6 +411,12 @@ async function main() {
   el.input.focus();
   trySync();
   self.refresh(); // 自分像の提案（まとめ処理はサーバで作る）
+  // 確認モードはステージング（memo-staging/）だけ。手元のテストでは ?check で開く。本番の zip には check/ が無い
+  if (location.pathname.includes("/memo-staging/") || new URLSearchParams(location.search).has("check")) {
+    import("../check/check.js")
+      .then((m) => m.initCheck({ getMemos: () => state.memos }))
+      .catch(() => { /* check/ が無い */ });
+  }
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => { /* file:// などでは使えない */ });
   }

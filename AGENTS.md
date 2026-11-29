@@ -33,8 +33,10 @@ docs/                  # 設計・手順
 docs/adr/              # 設計判断の記録
 samples/dummy-persona/ # 検証・デモ用のダミー人物（実在の人のメモは置かない）
 app/pwa/               # PWA（静的ファイルのみ。ビルドなし・依存なし）
-app/api/               # サーバ側（Python CGI。memos.cgi と memoserver/）
-tools/make_zip.py      # サーバに上げる zip（dist/memo-companion.zip。.cgi は 755）
+app/api/               # サーバ側（Python CGI。memos.cgi / me.cgi / ask.cgi と memoserver/）
+app/check/             # 確認モード（ステージングの zip にだけ入る。docs/staging.md）
+tools/make_zip.py      # サーバに上げる zip（本番 dist/memo-companion.zip、ステージング dist/memo-staging.zip。.cgi は 755）
+tools/sakura.py        # SSH のラッパー（上げて展開・トークンと QR・ダミー人物・まとめ処理・掃除）。設定は tools/server.local.env
 tests/                 # 単体: npm test（依存なし）／ tests/server/: npm run test:server ／ tests/e2e/: npm run test:e2e（Playwright。iPhone=WebKit と Android=Chrome）
 ```
 利用者のサーバ上のデータ（実行時に作られる。リポジトリには入れない）:
@@ -56,3 +58,4 @@ data/me.md  data/rules.md  data/proposals/  export/USER.md  export/AGENTS.md
 ## 作業の進め方
 - 機能ごとにブランチを切り、PR で main に入れる（リモートを作ってから）。
 - 設計を変えるときは `docs/adr/` に ADR を足す。
+- **サーバに触るのは `tools/sakura.py` を通してだけ**にする（`ssh` や `scp` を直接使わない）。既定はステージング。本番（`--prod`）は人が指示したときだけ。トークンの URL・`secrets.env`・`tokens.txt` の中身を表示しない。
