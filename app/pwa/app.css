@@ -122,3 +122,28 @@ dialog > button, .file-btn {
 }
 .danger { color: var(--danger) !important; }
 .muted { color: var(--muted); font-size: 13px; }
+
+/* 自分像の提案（self.js） */
+.proposals-bar {
+  font-size: 13px; display: flex; justify-content: space-between; align-items: center;
+  background: var(--ai); border-radius: 10px; padding: 4px 10px; margin: 0 0 6px;
+}
+#self-list { max-height: 65dvh; overflow-y: auto; }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: var(--me); }
+.card .section { font-size: 12px; color: var(--accent); }
+.card .card-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+.card .chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; font-size: 12px; }
+.chip { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 1px 8px; font-size: 12px; }
+.evidence-memo {
+  white-space: pre-wrap; font-size: 13px; margin-top: 4px; padding: 4px 8px;
+  border-left: 3px solid var(--accent); background: var(--bg);
+}
+.card .warn { font-size: 12px; color: var(--danger); margin-top: 4px; }
+.card-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.card-actions .ask { border: 1px solid var(--accent); background: none; color: var(--accent); border-radius: 18px; padding: 6px 12px; font-size: 13px; }
+.card .rephrase { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.card .rephrase textarea {
+  font: inherit; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px;
+}
+.card .rephrase .record { align-self: flex-end; }

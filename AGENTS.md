@@ -25,7 +25,7 @@ Cursor・Claude Code・Copilot・Codex 共通のプロジェクト指示（正�
 ## 言語
 - **Python（CGI、標準ライブラリのみ。3.8 で動く書き方）**。さくらのサーバで確認し、2026-11-23 に決定した（[ADR 0003](docs/adr/0003-server-language.md)）。
 - PWA（`app/pwa/`）は静的ファイルだけで先に作ってある（[ADR 0005](docs/adr/0005-pwa-first.md)、[docs/pwa.md](docs/pwa.md)）。
-- サーバ側（`app/api/`）は記録の保存だけができている（[docs/server.md](docs/server.md)）。
+- サーバ側（`app/api/`）は記録の保存、SSH から動かすまとめ処理（ダイジェスト → テーマ → 自分像の提案）、自分像の承認と `USER.md` の書き出し（`me.cgi`）ができている（[docs/server.md](docs/server.md)、[ADR 0006](docs/adr/0006-self-image-approval.md)）。さくらのサーバでの確認は `docs/server.md` の S1〜S14。
 
 ## ディレクトリ構造（予定）
 ```

@@ -31,6 +31,10 @@
   </main>
 
   <footer class="composer">
+    <div id="proposals-bar" class="proposals-bar" hidden>
+      <span id="proposals-text"></span>
+      <button type="button" id="proposals-open" class="link">見る</button>
+    </div>
     <div id="cont-banner" class="cont-banner" hidden>
       <span id="cont-label"></span>
       <button type="button" id="cont-cancel" class="link">やめる</button>
@@ -47,11 +51,20 @@
   <dialog id="menu">
     <h2>メニュー</h2>
     <p id="status-line" class="muted"></p>
+    <button type="button" id="open-me">承認した自分像を見る</button>
+    <button type="button" id="export-user">USER.md を書き出す（ほかの AI に渡す）</button>
     <button type="button" id="export">メモを書き出す（Markdown）</button>
     <label class="file-btn">メモを取り込む（Markdown）
       <input type="file" id="import" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
     </label>
     <button type="button" id="clear" class="danger">この端末のメモを全部消す</button>
+    <form method="dialog"><button class="link">閉じる</button></form>
+  </dialog>
+
+  <dialog id="self">
+    <h2 id="self-title">自分像の提案</h2>
+    <p class="muted">AI があなたのメモから読み取った案です。合っていれば承認、少し違えば自分の言葉で言い直してください。承認したものだけが自分像になります。</p>
+    <div id="self-list"></div>
     <form method="dialog"><button class="link">閉じる</button></form>
   </dialog>
 

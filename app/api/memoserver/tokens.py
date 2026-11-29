@@ -6,7 +6,7 @@ tokens.txt には、トークンそのものではなく SHA-256 のハッシュ
 
 QR での導入ができるまでは、SSH で次を実行して作る（表示された URL をスマホで開く）:
 
-    cd ~/www/memo/api && python3 -m memoserver.tokens add "わたしのiPhone" https://example.sakura.ne.jp/memo/pwa/
+    cd ~/www/memo/api && python3 -B -m memoserver.tokens add "わたしのiPhone" https://example.sakura.ne.jp/memo/pwa/
 """
 import hashlib
 import hmac

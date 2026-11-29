@@ -112,19 +112,36 @@ test("AI の返事は3行で折りたたみ、タップで開く。「メモだ�
   await expect(ai).toBeHidden(); // 見えない
 });
 
-test("書き出すと、取り込める形の Markdown になる", async ({ page }) => {
+test("書き出すと、取り込める形の Markdown になる（共有シートが無いときはダウンロード）", async ({ page }) => {
+  await page.evaluate(() => { navigator.canShare = undefined; });
   await input(page).fill("### 見出しに見える行");
   await page.getByRole("button", { name: "記録" }).click();
   await page.getByRole("button", { name: "メニュー" }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /書き出す/ }).click(),
+    page.getByRole("button", { name: "メモを書き出す（Markdown）" }).click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/^memos-\d{8}\.md$/);
   const text = await (await download.createReadStream()).toArray().then((c) => Buffer.concat(c).toString("utf8"));
   expect(text).toMatch(/^# メモ \d{4}-\d{2}\n/);
   expect(text).toMatch(/^### \d{4}-\d{2}-\d{2} \d{2}:\d{2} \| m-\d{8}-\d{4} \| me$/m);
   expect(text).toContain("\\### 見出しに見える行");
+});
+
+test("共有シートが使えるときは、ファイルを共有シートに渡す（iPhone の書き出し）", async ({ page }) => {
+  await page.evaluate(() => {
+    window.__shared = [];
+    navigator.canShare = (d) => Array.isArray(d?.files) && d.files.length > 0;
+    navigator.share = async (d) => { window.__shared.push({ name: d.files[0].name, text: await d.files[0].text() }); };
+  });
+  await input(page).fill("共有するメモ");
+  await page.getByRole("button", { name: "記録" }).click();
+  await page.getByRole("button", { name: "メニュー" }).click();
+  await page.getByRole("button", { name: "メモを書き出す（Markdown）" }).click();
+  await expect.poll(() => page.evaluate(() => window.__shared.length)).toBe(1);
+  const shared = await page.evaluate(() => window.__shared[0]);
+  expect(shared.name).toMatch(/^memos-\d{8}\.md$/);
+  expect(shared.text).toContain("共有するメモ");
 });
 
 test("横にはみ出さない（ノッチの余白を含む）", async ({ page }) => {

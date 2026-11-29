@@ -48,6 +48,72 @@ def month_title(month_key):
     return "# メモ %s\n" % month_key
 
 
+DAY_START_HOUR = 4  # 4時より前は前日の分（ADR 0002。format.js と同じ）
+
+_HEADER = re.compile(
+    r"^### (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \| ([^|\s]+) \| (me|ai)((?: \| (?:re|cont): [^|\s]+)*)\s*$"
+)
+_META = re.compile(r" \| (re|cont): ([^|\s]+)")
+_ESCAPED = re.compile(r"^\\+#{1,6}\s")
+
+
+def _unescape(line):
+    return line[1:] if _ESCAPED.match(line) else line
+
+
+def parse(text):
+    """Markdown を読んで、メモの一覧にする（format.js の parseMarkdown と同じ読み方）。
+
+    1件は {"id", "at"（端末の暦の日時。tz なし）, "author", "re", "cont", "text"}。
+    `# ` で始まる月の題と、<!-- --> のコメントは読み飛ばす。
+    """
+    memos = []
+    cur = None
+    lines = []
+    in_comment = False
+
+    def flush():
+        if cur is not None:
+            cur["text"] = "\n".join(lines).strip()
+            memos.append(cur)
+
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        if in_comment or raw.strip().startswith("<!--"):
+            in_comment = "-->" not in raw
+            continue
+        m = _HEADER.match(raw)
+        if m:
+            flush()
+            date, hm, mid, author, rest = m.groups()
+            meta = dict(_META.findall(rest or ""))
+            cur = {
+                "id": mid,
+                "at": datetime.strptime(date + " " + hm, "%Y-%m-%d %H:%M"),
+                "author": author,
+                "re": meta.get("re"),
+                "cont": meta.get("cont"),
+            }
+            lines = []
+            continue
+        if raw.startswith("# "):  # 次の月の題
+            flush()
+            cur = None
+            lines = []
+            continue
+        if cur is None:
+            continue
+        if not lines and raw.strip() == "":
+            continue
+        lines.append(_unescape(raw))
+    flush()
+    return memos
+
+
+def day_key(at):
+    """4時を区切りにした「その日」（date）。"""
+    return (at - timedelta(hours=DAY_START_HOUR)).date()
+
+
 def ids_in(text):
     """Markdown の中の、メモの ID の一覧。"""
     out = set()

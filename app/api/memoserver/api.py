@@ -78,3 +78,51 @@ def handle(method, token, body, root=None):
             ok.append({k: m[k] for k in ("id", "ts", "tz", "author", "text", "cont") if m.get(k) is not None})
     saved, already = store.append_memos(root, ok)
     return "200 OK", {"saved": saved, "already": already, "rejected": rejected}
+
+
+# ---- 自分像の提案と承認（me.cgi。ADR 0006） ---------------------------------------
+
+def _me_state(root):
+    from . import selfimage
+
+    items = selfimage.read_me(root)
+    return {
+        "pending": selfimage.pending(root),
+        "me": [{k: i[k] for k in ("section", "id", "date", "how", "text")} for i in items],
+    }
+
+
+def handle_me(method, token, query, body, root=None):
+    """(HTTP の状態, 返すもの)。返すものは dict（JSON）か、USER.md のときは str（Markdown）。
+
+    GET  me.cgi             → {"pending": [カード...], "me": [承認済みの項目...]}
+    GET  me.cgi?file=USER.md → USER.md の本文（承認済みだけ。ID は外す）
+    POST me.cgi  {"action": "approve" | "reject" | "rephrase", "id": "p-…", "text"?: "言い直した文"}
+         → GET と同じ形（決めたあとの状態）
+    """
+    from . import selfimage
+
+    root = root or store.data_dir()
+    if method not in ("GET", "POST"):
+        return "405 Method Not Allowed", {"error": "GET と POST だけ"}
+    if not tokens.has_any(root):
+        return "403 Forbidden", {"error": "端末がまだ登録されていない"}
+    if not tokens.is_valid(root, token):
+        return "401 Unauthorized", {"error": "ログインが違う"}
+    if method == "GET":
+        if query.get("file") == "USER.md":
+            return "200 OK", selfimage.write_user_md(root)
+        return "200 OK", _me_state(root)
+    if len(body) > MAX_BODY:
+        return "413 Payload Too Large", {"error": "大きすぎる"}
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return "400 Bad Request", {"error": "JSON が読めない"}
+    if not isinstance(data, dict) or not isinstance(data.get("id"), str):
+        return "400 Bad Request", {"error": "id が違う"}
+    try:
+        selfimage.decide(root, data["id"], data.get("action"), data.get("text"))
+    except selfimage.DecisionError as e:
+        return "409 Conflict", {"error": str(e)}
+    return "200 OK", _me_state(root)
