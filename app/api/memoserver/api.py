@@ -126,3 +126,63 @@ def handle_me(method, token, query, body, root=None):
     except selfimage.DecisionError as e:
         return "409 Conflict", {"error": str(e)}
     return "200 OK", _me_state(root)
+
+
+# ---- 普通の相談（ask.cgi。ADR 0007） ---------------------------------------------
+
+MAX_IDS = 50
+
+
+def handle_ask(method, token, query, body, root=None, spawn=None, run_inline=None, env=None, now=None):
+    """(HTTP の状態, 返す JSON)。
+
+    POST ask.cgi {"id": "m-…", "tz": 540, "retry"?: true} → {"id", "status", "reply"?}
+         受け付けたら 202（返事は裏で作る）。決まった返事があれば 200 でそのまま返す。
+    GET  ask.cgi?ids=m-…,m-… → {"asks": {ID: {"status", "reply"?, "error"?}}}
+    """
+    from datetime import datetime
+
+    from . import ask
+
+    root = root or store.data_dir()
+    now = now or datetime.now()
+    if method not in ("GET", "POST"):
+        return "405 Method Not Allowed", {"error": "GET と POST だけ"}
+    if not tokens.has_any(root):
+        return "403 Forbidden", {"error": "端末がまだ登録されていない"}
+    if not tokens.is_valid(root, token):
+        return "401 Unauthorized", {"error": "ログインが違う"}
+    if method == "GET":
+        ids = [i for i in (query.get("ids") or "").split(",") if i][:MAX_IDS]
+        if not all(memofile.ME_ID.match(i) for i in ids):
+            return "400 Bad Request", {"error": "ids が違う"}
+        return "200 OK", {"asks": dict((i, ask.public(ask.read_job(root, i), now)) for i in ids)}
+
+    if len(body) > MAX_BODY:
+        return "413 Payload Too Large", {"error": "大きすぎる"}
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return "400 Bad Request", {"error": "JSON が読めない"}
+    if not isinstance(data, dict) or not isinstance(data.get("id"), str) or not memofile.ME_ID.match(data["id"]):
+        return "400 Bad Request", {"error": "id が違う"}
+    tz = data.get("tz", 540)
+    if not _is_int(tz) or not (-720 <= tz <= 840):
+        return "400 Bad Request", {"error": "tz が違う"}
+    env = ask.load_env() if env is None else env
+    try:
+        daily = int(env.get("MEMO_ASK_DAILY", ask.DAILY_LIMIT))
+    except ValueError:
+        daily = ask.DAILY_LIMIT
+    try:
+        job, fresh = ask.accept(root, data["id"], tz, now=now, retry=data.get("retry") is True, daily=daily)
+    except ask.AskError as e:
+        code = "429 Too Many Requests" if "まで" in str(e) else "409 Conflict"
+        return code, {"error": str(e)}
+    if fresh:
+        if ask.mode(env) == "inline":
+            job = (run_inline or ask.run_inline)(root, data["id"])
+        else:
+            (spawn or ask.spawn)(data["id"], root)
+    out = dict(ask.public(job, now), id=data["id"])
+    return ("200 OK" if out["status"] in ("done", "error") else "202 Accepted"), out

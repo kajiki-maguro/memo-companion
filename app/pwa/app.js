@@ -1,9 +1,11 @@
-// 「記録」と「相談」を1つのタイムラインに並べる画面。いまは端末だけで動く（サーバは Python。まだつないでいない）。
+// 「記録」と「相談」を1つのタイムラインに並べる画面。記録はまず端末に保存し、サーバ（Python CGI）へはあとから送る。
+// 相談の返事はサーバが作り、あとから差し込む（原則6「待たせない」。ADR 0007）。
 import {
   compareMemos, dayKey, dayLabel, hm, isAsk, makeId, parseMarkdown, toMarkdownByMonth, ymd,
 } from "./format.js";
 import { addMany, allMemos, askPersist, clearAll, putMemo } from "./store.js";
-import { isConnected, pushMemos } from "./sync.js";
+import { fetchAnswers, isConnected, pushMemos, requestAnswer } from "./sync.js";
+import { displayText, evidenceNode, idsIn } from "./evidence.js";
 import { shareOrDownload } from "./share.js";
 import { initSelf } from "./self.js";
 
@@ -53,8 +55,10 @@ function memoNode(m, byId) {
 
   const bubble = document.createElement("div");
   bubble.className = "bubble";
-  bubble.textContent = m.text; // 本文は必ず textContent で入れる（HTML として解釈しない）
+  // 本文は必ず textContent で入れる（HTML として解釈しない）。AI の返事の [m-…] は根拠のボタンにする
+  bubble.textContent = m.author === "ai" ? displayText(m.text) : m.text;
   node.append(bubble);
+  const cited = m.author === "ai" ? idsIn(m.text) : [];
 
   const meta = document.createElement("div");
   meta.className = "meta";
@@ -68,6 +72,12 @@ function memoNode(m, byId) {
     u.title = "まだサーバに送っていません（この端末には保存済み）";
     meta.append(u);
   }
+  if (cited.length) {
+    const hint = document.createElement("span");
+    hint.className = "cited";
+    hint.textContent = `根拠のメモ ${cited.length}件 ▾`;
+    meta.append(hint);
+  }
   if (m.author === "me") {
     const actions = document.createElement("span");
     actions.className = "actions";
@@ -80,16 +90,34 @@ function memoNode(m, byId) {
     meta.append(actions);
   }
   node.append(meta);
+  if (cited.length) node.append(evidenceNode(cited, (id) => byId.get(id), memoLabel));
 
-  if (isAsk(m) && m.status === "waiting") {
-    const p = document.createElement("div");
-    p.className = "pending";
-    p.textContent = isConnected() ? "相談しています…" : "相談は、サーバとつながったら送ります";
-    node.append(p);
-  }
+  if (isAsk(m) && ["waiting", "asked", "error"].includes(m.status)) node.append(askStatusNode(m));
 
   node.addEventListener("click", () => node.classList.toggle("open"));
   return node;
+}
+
+const memoLabel = (m) => `${dayLabel(dayKey(m.ts))} ${hm(new Date(m.ts))}`;
+
+function askStatusNode(m) {
+  const p = document.createElement("div");
+  p.className = "pending";
+  if (m.status === "error") {
+    p.classList.add("failed");
+    p.textContent = `返事を作れませんでした${m.error ? `（${m.error}）` : ""}`;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "link";
+    b.textContent = "もう一度";
+    b.addEventListener("click", (e) => { e.stopPropagation(); retryAsk(m); });
+    p.append(" ", b);
+  } else if (!isConnected()) {
+    p.textContent = "相談は、サーバとつながったら送ります";
+  } else {
+    p.textContent = m.status === "asked" ? "相談しています…（返事はあとから届きます。書き続けて大丈夫です）" : "相談しています…";
+  }
+  return p;
 }
 
 function render({ keepScroll = false } = {}) {
@@ -185,11 +213,107 @@ async function record(asAsk) {
 async function trySync() {
   const pending = state.memos.filter((m) => m.author === "me" && !m.synced);
   const done = new Set(await pushMemos(pending));
-  if (done.size === 0) return;
-  for (const m of state.memos) {
-    if (done.has(m.id)) { m.synced = true; await putMemo(m); }
+  if (done.size > 0) {
+    for (const m of state.memos) {
+      if (done.has(m.id)) { m.synced = true; await putMemo(m); }
+    }
+    render({ keepScroll: true });
+  }
+  await askPending();
+}
+
+// ---- 相談の返事（ask.cgi） -------------------------------------------------------
+// 状態: waiting（まだ頼んでいない）→ asked（サーバが受け付けた）→ answered ／ error
+
+const nearBottom = () => el.timeline.scrollHeight - el.timeline.scrollTop - el.timeline.clientHeight < 80;
+
+async function applyAnswer(q, res) {
+  if (res.status === "done" && res.reply) {
+    if (!state.memos.some((m) => m.id === res.reply.id)) {
+      const reply = { ...res.reply, author: "ai", seq: state.seq++, synced: true };
+      state.memos.push(reply);
+      state.memos.sort(compareMemos);
+      await putMemo(reply);
+    }
+    q.status = "answered";
+    delete q.error;
+  } else if (res.status === "error") {
+    q.status = "error";
+    q.error = res.error ?? "";
+  } else if (res.status === "none") {
+    q.status = "waiting"; // サーバに受け付けが無い（消えた）→ 頼み直す
+  } else {
+    q.status = "asked";
+  }
+  await putMemo(q);
+}
+
+async function askPending() {
+  if (!isConnected()) return;
+  const todo = state.memos.filter((m) => isAsk(m) && m.synced && m.status === "waiting");
+  let changed = false;
+  for (const q of todo) {
+    try {
+      await applyAnswer(q, await requestAnswer(q.id));
+      changed = true;
+    } catch (err) {
+      // 409 はまだサーバに届いていない（次に送ったあとで頼む）。status が無いのは電波・サーバに届かない
+      if (err.status && err.status !== 409) {
+        await applyAnswer(q, { status: "error", error: err.message });
+        changed = true;
+      }
+    }
+  }
+  if (changed) render({ keepScroll: !nearBottom() });
+  schedulePoll(true);
+}
+
+async function retryAsk(q) {
+  try {
+    await applyAnswer(q, await requestAnswer(q.id, { retry: true }));
+  } catch (err) {
+    toast(`頼めませんでした: ${err.message}`);
+    return;
   }
   render({ keepScroll: true });
+  schedulePoll(true);
+}
+
+const POLL_FIRST = 3000;
+const POLL_MAX = 15000;
+let pollTimer = 0;
+let pollDelay = POLL_FIRST;
+
+function schedulePoll(reset = false) {
+  clearTimeout(pollTimer);
+  if (reset) pollDelay = POLL_FIRST;
+  if (!state.memos.some((m) => isAsk(m) && m.status === "asked")) return;
+  pollTimer = setTimeout(poll, pollDelay);
+}
+
+async function poll() {
+  if (document.hidden || !isConnected()) return; // 画面に戻ったとき・電波が戻ったときにまた始める
+  const asked = state.memos.filter((m) => isAsk(m) && m.status === "asked");
+  let res;
+  try {
+    res = await fetchAnswers(asked.map((m) => m.id));
+  } catch {
+    pollDelay = Math.min(pollDelay * 2, POLL_MAX);
+    schedulePoll();
+    return;
+  }
+  let changed = false;
+  for (const q of asked) {
+    const r = res[q.id];
+    if (r && !["queued", "running"].includes(r.status)) { await applyAnswer(q, r); changed = true; }
+  }
+  if (changed) {
+    render({ keepScroll: !nearBottom() });
+    if (asked.some((q) => q.status === "answered")) toast("相談の返事が届きました");
+  } else {
+    pollDelay = Math.min(pollDelay * 1.5, POLL_MAX);
+  }
+  schedulePoll();
 }
 
 function autosize() {
@@ -269,6 +393,7 @@ function bind() {
   });
 
   window.addEventListener("online", () => { trySync(); self.refresh(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) trySync(); });
 }
 
 let self = { refresh: async () => {} };
@@ -286,6 +411,12 @@ async function main() {
   el.input.focus();
   trySync();
   self.refresh(); // 自分像の提案（まとめ処理はサーバで作る）
+  // 確認モードはステージング（memo-staging/）だけ。手元のテストでは ?check で開く。本番の zip には check/ が無い
+  if (location.pathname.includes("/memo-staging/") || new URLSearchParams(location.search).has("check")) {
+    import("../check/check.js")
+      .then((m) => m.initCheck({ getMemos: () => state.memos }))
+      .catch(() => { /* check/ が無い */ });
+  }
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => { /* file:// などでは使えない */ });
   }

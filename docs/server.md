@@ -7,15 +7,16 @@
 - **記録の保存**（`memos.cgi`）
 - SSH から手で動かす**まとめ処理**: 日次ダイジェスト → テーマ → 自分像の提案
 - **自分像の承認と `USER.md` の書き出し**（`me.cgi`。[ADR 0006](adr/0006-self-image-approval.md)）
+- **普通の相談の返事**（`ask.cgi`。受け付けて、裏で作り、PWA が取りに来る。[ADR 0007](adr/0007-ask.md)）
 
-相談の返事はまだありません。
+深い相談と「続けて相談」はまだありません。
 
 ## 置き場所
 | 場所 | 中身 |
 |---|---|
 | 公開フォルダの `memo/pwa/` | 画面（`app/pwa/` をそのまま） |
-| 公開フォルダの `memo/api/` | `memos.cgi` `me.cgi`（755）と `memoserver/`（中身の Python とプロンプト） |
-| `~/memo-companion-data/`（公開フォルダの外。700） | `memos/YYYY-MM.md`（メモ。600）、`tokens.txt`（端末のログイン。600）、`secrets.env`（AI Engine の鍵。600）、`digest/YYYY-MM-DD.md`（日次ダイジェスト。600）、`themes.md`（テーマ）、`proposals/me-*.json`（自分像の提案と状態）、`me.md`（承認した自分像。正本）、`export/USER.md`（ほかの AI に渡す用）、`requests.jsonl`（送った回数・秒数・トークン数だけ。600） |
+| 公開フォルダの `memo/api/` | `memos.cgi` `me.cgi` `ask.cgi`（755）と `memoserver/`（中身の Python とプロンプト） |
+| `~/memo-companion-data/`（公開フォルダの外。700） | `memos/YYYY-MM.md`（メモ。600）、`tokens.txt`（端末のログイン。600）、`secrets.env`（AI Engine の鍵。600）、`digest/YYYY-MM-DD.md`（日次ダイジェスト。600）、`themes.md`（テーマ）、`proposals/me-*.json`（自分像の提案と状態）、`asks/<問いの ID>.json`（相談の受け付けと状態）、`me.md`（承認した自分像。正本）、`export/USER.md`（ほかの AI に渡す用）、`requests.jsonl`（送った回数・秒数・トークン数だけ。600） |
 
 PWA は、自分と同じサーバの `../api/memos.cgi` に送ります（`app/pwa/sync.js`）。
 
@@ -35,6 +36,15 @@ PWA は、自分と同じサーバの `../api/memos.cgi` に送ります（`app/
 - `GET ?file=USER.md` → 承認済みだけの `USER.md`（Markdown。ID は外す）。
 - `POST {"action": "approve" | "reject" | "rephrase", "id": "p-…", "text"?: "言い直した文"}` → 決めたあとの状態（`GET` と同じ形）。決め済みのカードは 409。
 
+`POST memo/api/ask.cgi` / `GET memo/api/ask.cgi?ids=…`（普通の相談。[ADR 0007](adr/0007-ask.md)）
+
+- ヘッダは `X-Memo-Token`。
+- `POST {"id": "m-…（❓のメモ）", "tz": 540, "retry"?: true}` → 受け付けたら 202 `{"id", "status": "queued"}`。返事は裏で作る。決まった返事があれば 200 `{"id", "status": "done", "reply": {"id": "a-…", "ts", "author": "ai", "re", "text"}}`。
+  - 問いがまだサーバに無いときは 409（PWA は次に送ったあとで頼み直す）。
+  - 1日の上限を超えたら 429。
+  - `error` のものは `retry: true` で作り直す。
+- `GET ?ids=m-…,m-…` → `{"asks": {ID: {"status": "none" | "queued" | "running" | "done" | "error", "reply"?, "error"?}}}`。180秒より長く `running` のままなら `error` として返す。
+
 ## サーバに置いて確かめる（作者用。導入の手順書は QR での導入ができてから）
 1. 手元で `python tools/make_zip.py` を実行して、`dist/memo-companion.zip` を作る。
 2. ファイルマネージャで公開フォルダに上げて展開する。`memo/api/memos.cgi` が 755 になっていることを確かめる。
@@ -48,6 +58,8 @@ PWA は、自分と同じサーバの `../api/memos.cgi` に送ります（`app/
 
 ### 手作業で確かめること（手元のテストでは確かめられないもの）
 サーバに初めて置いたときに1回まわします。結果は、日付と一緒にこの表に書き足します。
+
+ステージング（`memo-staging/`）と SSH のラッパー（`tools/sakura.py`）を使うと、コマンド1行と、スマホの「✓確認」の画面で回せます（[docs/staging.md](staging.md)）。下の手順のコマンドは、本番に直接置くときのものです。
 
 | # | 確かめること | 気にしている点 | 結果 |
 |---|---|---|---|
@@ -65,6 +77,10 @@ PWA は、自分と同じサーバの `../api/memos.cgi` に送ります（`app/
 | S12 | `me.cgi` を開く（PWA の起動）と「提案が N 件」が出て、承認・言い直し・却下が `me.md` に反映される。`me.md` と `export/USER.md` が 600 | `me.cgi` が 755 のまま、GET のときもトークンのヘッダが CGI に渡るか | 未 |
 | S13 | メニュー →「USER.md を書き出す」で、iPhone は共有シートが開く（「ファイルに保存」できる）。Android とパソコンはダウンロード | 共有シートがタップのすぐ後に呼ばれているか（`USER.md` は先に読んでおく） | 未 |
 | S14 | 根拠のメモのボタンを押すと、その端末にあるメモの本文が出る（別の端末で書いたメモは ID のまま） | 根拠が見える、の売りが実機で伝わるか | 未 |
+| S15 | SSH で `memoserver.ask show <ID>` が、渡す中身と字数を出す → `run <ID>` で返事ができ、`memos/` に `author: ai` で入る | AI に渡す量（何字か）と、かかる秒数 | 未 |
+| S16 | スマホで「💬相談」→「相談しています…」→ 数十秒で返事が差し込まれる（`asks/<ID>.json` が `done`） | **裏のプロセスが CGI の終わったあとも動くか**。止められるなら `MEMO_ASK_MODE=inline` にして、CGI の中で何秒まで待てるかを見る | 未 |
+| S17 | 返事の「根拠のメモ ▾」を開いて、メモの本文が出る。返事の中身が、メモに無いことを言っていないか（`asks/<ID>.json` の `unknown` が空か） | 根拠の付け方、作り話 | 未 |
+| S18 | 電波を切って相談 → 電波を戻すと送られて、返事が届く。アプリを閉じて開き直しても、返事を取りに来る | 待ちの状態が端末に残るか | 未 |
 
 ## まとめ処理の1段目（日次ダイジェスト）
 1日分の本人のメモを AI Engine に送り、最大5行の要約を `~/memo-companion-data/digest/YYYY-MM-DD.md` に書きます。プロンプトは手元の検証と同じ `memoserver/prompts/digest.md` です（`experiments/abstraction/prompts/digest.md` と同じ中身であることをテストで確かめています）。
@@ -98,10 +114,25 @@ python3 -B -m memoserver.reflect propose       # 提案だけ作り直す（1リ
 - 2回目からは、承認した自分像（`me.md`）と却下した案を添えて、同じことを出さないよう頼みます。
 - PWA（`me.cgi`）が読むのは既定の置き場（`~/memo-companion-data/`）だけです。画面で承認まで試すとき（S12〜S14）は、既定の置き場で動かします。サーバにテストの記録しか無いうちは、そこにダミー人物のメモを置いて試し、終わったら `digest/` `themes.md` `proposals/` `me.md` `export/` を消します。
 
+## 普通の相談（`ask.cgi`）
+PWA で「💬相談」を押すと、❓のメモを送ったあとに `ask.cgi` が受け付け、裏で返事を作ります。返事は `memos/` に `author: ai` で入り、PWA が取りに来て差し込みます（[ADR 0007](adr/0007-ask.md)）。
+
+```sh
+cd ~/www/memo/api
+python3 -B -m memoserver.ask show m-20261108-2200   # 送らずに、AI に渡す中身と字数を見る
+python3 -B -m memoserver.ask run m-20261108-2200    # 返事を作る（1リクエスト）
+python3 -B -m memoserver.ask pending                # 止まったまま・待ちのままの相談を作り直す
+```
+
+- 渡すもの: 承認した自分像（`me.md`）、テーマ、直近7日のダイジェスト、関係しそうな過去のメモ8件（文字の2文字ずつで探す）、今日のメモ、相談。AI の返事は渡しません。
+- 裏で作るのが既定です。さくらで裏のプロセスが止められるようなら、`secrets.env` に `MEMO_ASK_MODE=inline` と書きます。受け付けた CGI の中で作るようになります。
+- 1日に受け付けるのは20回までです（`secrets.env` の `MEMO_ASK_DAILY=` で変えられます）。
+- ダミー人物で試したあとは、`asks/` と、`memos/` に入った `author: ai` の返事も消します（ダミー人物のメモと一緒に消せばよい）。
+
 ## テスト
 | 種類 | 何を確かめるか | コマンド |
 |---|---|---|
-| サーバの単体 | 追記の形、二重にならない、月の分け方、見出しの逃がし、受け取らないメモ、ログイン、CGI の入口。ダイジェスト（読み込み・4時の区切り・AI の返事を渡さない・作成済みをとばす・dry-run）。テーマと提案（使う日の範囲、2回目に承認済みと却下を添える）。カードの分け方（検証 v2 の実際の出力）、承認・言い直し・却下、`me.md` と `USER.md`、`me.cgi`。AI Engine には送らない | `npm run test:server` |
+| サーバの単体 | 追記の形、二重にならない、月の分け方、見出しの逃がし、受け取らないメモ、ログイン、CGI の入口。ダイジェスト（読み込み・4時の区切り・AI の返事を渡さない・作成済みをとばす・dry-run）。テーマと提案（使う日の範囲、2回目に承認済みと却下を添える）。カードの分け方（検証 v2 の実際の出力）、承認・言い直し・却下、`me.md` と `USER.md`、`me.cgi`。相談（渡すもの・検索・受け付け・裏のプロセスを起こす・止まったもの・上限・返事の追記）、`ask.cgi`。AI Engine には送らない | `npm run test:server` |
 | 2つの言語の約束 | サーバが書いた Markdown を、PWA の `parseMarkdown` が同じメモとして読めるか（Python がなければ飛ばす） | `npm test` |
 | E2E | トークンの受け取り、送信して ● が消える、届かないときは未送信のまま | `npm run test:e2e` |
 

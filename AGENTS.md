@@ -25,7 +25,7 @@ Cursor・Claude Code・Copilot・Codex 共通のプロジェクト指示（正�
 ## 言語
 - **Python（CGI、標準ライブラリのみ。3.8 で動く書き方）**。さくらのサーバで確認し、2026-11-23 に決定した（[ADR 0003](docs/adr/0003-server-language.md)）。
 - PWA（`app/pwa/`）は静的ファイルだけで先に作ってある（[ADR 0005](docs/adr/0005-pwa-first.md)、[docs/pwa.md](docs/pwa.md)）。
-- サーバ側（`app/api/`）は記録の保存、SSH から動かすまとめ処理（ダイジェスト → テーマ → 自分像の提案）、自分像の承認と `USER.md` の書き出し（`me.cgi`）ができている（[docs/server.md](docs/server.md)、[ADR 0006](docs/adr/0006-self-image-approval.md)）。さくらのサーバでの確認は `docs/server.md` の S1〜S14。
+- サーバ側（`app/api/`）は記録の保存、SSH から動かすまとめ処理（ダイジェスト → テーマ → 自分像の提案）、自分像の承認と `USER.md` の書き出し（`me.cgi`）、普通の相談の返事（`ask.cgi`。受け付けて裏で作る）ができている（[docs/server.md](docs/server.md)、[ADR 0006](docs/adr/0006-self-image-approval.md)、[ADR 0007](docs/adr/0007-ask.md)）。さくらのサーバでの確認は `docs/server.md` の S1〜S18。
 
 ## ディレクトリ構造（予定）
 ```
@@ -33,8 +33,10 @@ docs/                  # 設計・手順
 docs/adr/              # 設計判断の記録
 samples/dummy-persona/ # 検証・デモ用のダミー人物（実在の人のメモは置かない）
 app/pwa/               # PWA（静的ファイルのみ。ビルドなし・依存なし）
-app/api/               # サーバ側（Python CGI。memos.cgi と memoserver/）
-tools/make_zip.py      # サーバに上げる zip（dist/memo-companion.zip。.cgi は 755）
+app/api/               # サーバ側（Python CGI。memos.cgi / me.cgi / ask.cgi と memoserver/）
+app/check/             # 確認モード（ステージングの zip にだけ入る。docs/staging.md）
+tools/make_zip.py      # サーバに上げる zip（本番 dist/memo-companion.zip、ステージング dist/memo-staging.zip。.cgi は 755）
+tools/sakura.py        # SSH のラッパー（上げて展開・トークンと QR・ダミー人物・まとめ処理・掃除）。設定は tools/server.local.env
 tests/                 # 単体: npm test（依存なし）／ tests/server/: npm run test:server ／ tests/e2e/: npm run test:e2e（Playwright。iPhone=WebKit と Android=Chrome）
 ```
 利用者のサーバ上のデータ（実行時に作られる。リポジトリには入れない）:
@@ -56,3 +58,4 @@ data/me.md  data/rules.md  data/proposals/  export/USER.md  export/AGENTS.md
 ## 作業の進め方
 - 機能ごとにブランチを切り、PR で main に入れる（リモートを作ってから）。
 - 設計を変えるときは `docs/adr/` に ADR を足す。
+- **サーバに触るのは `tools/sakura.py` を通してだけ**にする（`ssh` や `scp` を直接使わない）。既定はステージング。本番（`--prod`）は人が指示したときだけ。トークンの URL・`secrets.env`・`tokens.txt` の中身を表示しない。
