@@ -31,7 +31,7 @@ export const ITEMS = [
     ] },
   { id: "S2", devices: ["pc"], title: "トークンを作れて、tokens.txt が 600",
     steps: [
-      "同じフォルダで python tools/sakura.py token \"わたしのAndroid\" を実行する",
+      "同じフォルダで python tools/sakura.py token \"my-android\" を実行する",
       "見るもの: 手元に QR のページが開くか。続けて status の [S9]",
       "○: QR が開き、[S9] の「600 でない」に tokens.txt が無い。×: QR が出ない、または tokens.txt が「600 でない」に出る",
     ] },
@@ -73,7 +73,7 @@ export const ITEMS = [
   // ---- スマホ ----
   { id: "S3", devices: ["android"], title: "QR を読むと、ログインした状態で開き、URL からトークンが消える", auto: "token",
     steps: [
-      "PC で python tools/sakura.py token \"わたしのAndroid\" を実行し、出た QR をカメラで読む",
+      "PC で python tools/sakura.py token \"my-android\" を実行し、出た QR をカメラで読む",
       "見るもの: この項目の自動の欄（ログイン、URL にトークンが残っている）",
       "○: ログインが「はい」で、トークンが残っているが「いいえ」。×: ログインが「いいえ」。アドレス欄から token= が消えていても、ログインがいいえなら ×",
     ] },

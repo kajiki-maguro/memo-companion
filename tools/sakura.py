@@ -6,8 +6,8 @@
     python tools/sakura.py doctor                 # 設定と、鍵でログインできるかを確かめる
     python tools/sakura.py deploy                 # zip を作って上げて展開する（ステージング・偽の AI）
     python tools/sakura.py deploy --ai real       # ステージングで本物の AI Engine を使う
-    python tools/sakura.py token "わたしのiPhone"   # 端末のトークンを作り、QR を手元のブラウザに出す
-    python tools/sakura.py revoke "借りたiPhone"    # 端末のログインを取り消す（使い終わったら）
+    python tools/sakura.py token "my-iphone"        # 端末のトークンを作り、QR を手元のブラウザに出す（名前は英数字）
+    python tools/sakura.py revoke "borrowed-iphone" # 端末のログインを取り消す（使い終わったら）
     python tools/sakura.py devices                # 登録してある端末の一覧
     python tools/sakura.py status                 # S1・S8・S9（パーミッションと __pycache__）と、今日のリクエスト数
     python tools/sakura.py seed                   # ダミー人物のメモを置く（ステージングだけ）
@@ -184,8 +184,8 @@ class Sakura:
         self.out("上げました: %s（AI: %s）" % (self.url("pwa"), ai if self.instance == "staging" else "real"))
 
     def token(self, label, show_url=False, open_browser=True):
-        if not label or "\n" in label:
-            raise SakuraError("端末の名前が違う")
+        if not re.match(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}\Z", label or ""):  # memoserver.tokens.LABEL と同じ
+            raise SakuraError("端末の名前は英数字（と空白・- _ .）で40文字までにしてください。例: my-iphone")
         target = self.url("pwa")  # ステージングの PWA には「✓確認」が出る（app/check/）
         got = self.r.ssh("cd %s && python3 -B -m memoserver.tokens add %s %s --no-qr" % (self.api, shlex.quote(label), shlex.quote(target)),
                          capture=True)

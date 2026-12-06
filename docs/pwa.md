@@ -19,7 +19,7 @@
 
 - ログインしていれば、「💬相談」のメモを送ったあとに返事を頼む（`ask.cgi`）。返事を待たずに書き続けられ、返事はあとから AI のメモとして差し込まれる。返事の中のメモの ID は本文から外し、「根拠のメモ N件 ▾」のボタンにする。作れなかったときは「もう一度」で頼み直せる（[ADR 0007](adr/0007-ask.md)）。
 
-まだないもの: 「続けて相談」、深い相談、QR での導入。まとめ処理は SSH から動かす（[docs/server.md](server.md)）。
+まだないもの: 「続けて相談」、深い相談、画面からの端末の追加。まとめ処理は SSH から動かす（[docs/server.md](server.md)）。
 
 ## 手元で試す
 Service Worker と IndexedDB は `file://` では動かないので、ローカルの HTTP サーバから開きます。リポジトリの直下で:
@@ -83,4 +83,4 @@ PWA が持っているメモの形（IndexedDB の1件）:
 - **決定（2026-11-27）** `POST api/memos.cgi` … 送る形は `format.js` の `toWire`（`synced` と `status` は送らず、端末の時差 `tz` を足す）。認証は `X-Memo-Token` ヘッダ。詳細は [docs/server.md](server.md)。
 - （案）`GET api/memos.cgi?since=<ts>` … 別の端末で書いたメモや AI の返事を受け取る。
 - **決定（2026-11-28）** `POST api/ask.cgi` … ❓のメモの `id` を渡すと受け付け（202）、`GET api/ask.cgi?ids=…` で返事（`author: "ai"`, `re: <id>`）を取りに来る。PWA の問いのメモの `status` は `waiting` → `asked` → `answered` ／ `error`。詳細は [ADR 0007](adr/0007-ask.md) と [docs/server.md](server.md)。
-- 認証は端末ごとの長期トークン。いまは SSH で作って `#token=` の URL を開く。QR での導入では、この URL を QR にする。
+- 認証は端末ごとの長期トークン。SSH の `tokens add` で作り、出てきた `qr.html#token=…` をパソコンのブラウザで開くと、スマホで読む QR が出る（`qr.html`。トークンは `#` の後ろなのでサーバに送られない。2026-12-06）。
