@@ -187,7 +187,7 @@ class Sakura:
         if not label or "\n" in label:
             raise SakuraError("端末の名前が違う")
         target = self.url("pwa")  # ステージングの PWA には「✓確認」が出る（app/check/）
-        got = self.r.ssh("cd %s && python3 -B -m memoserver.tokens add %s %s" % (self.api, shlex.quote(label), shlex.quote(target)),
+        got = self.r.ssh("cd %s && python3 -B -m memoserver.tokens add %s %s --no-qr" % (self.api, shlex.quote(label), shlex.quote(target)),
                          capture=True)
         if self.r.dry_run:
             return None

@@ -4,9 +4,12 @@
 tokens.txt には、トークンそのものではなく SHA-256 のハッシュを書く（ファイルが漏れても使えない）。
 1行1端末: `ハッシュ<TAB>端末の名前<TAB>作った日時`。取り消すときは、その行を消す。
 
-QR での導入ができるまでは、SSH で次を実行して作る（表示された URL をスマホで開く）:
+最初の端末は、SSH で次を実行して作る。画面に QR が出るので、スマホのカメラで読む（読めなければ下の URL を開く）:
 
     cd ~/www/memo/api && python3 -B -m memoserver.tokens add "わたしのiPhone" https://example.sakura.ne.jp/memo/pwa/
+
+- `--no-qr`: QR を描かない（手元のツール tools/sakura.py は自分で QR を作るので付ける）。
+- `--qr-compact`: 小さく描く（文字 ▀ ▄ を使うので、端末によっては読めない）。
 """
 import hashlib
 import hmac
@@ -92,6 +95,9 @@ USAGE = ("使い方: python3 -B -m memoserver.tokens add 端末の名前 [PWA �
 
 
 def main(argv):
+    show_qr = "--no-qr" not in argv
+    compact = "--qr-compact" in argv
+    argv = [a for a in argv if a not in ("--no-qr", "--qr-compact")]
     if argv[:1] == ["list"]:
         items = devices(data_dir())
         for label, at in items:
@@ -107,8 +113,16 @@ def main(argv):
         return 2
     token = add(data_dir(), argv[1])
     if len(argv) >= 3:
-        print("この URL をスマホで開く（1回開けば覚える。人に見せない）:")
-        print("%s#token=%s" % (argv[2].rstrip("/") + "/", token))
+        url = "%s#token=%s" % (argv[2].rstrip("/") + "/", token)
+        if show_qr:
+            from . import qr
+            print("スマホのカメラでこの QR を読む（1回開けば覚える。人に見せない。読んだら画面を消してよい）。")
+            print("QR が画面に収まらないときは、ターミナルの窓を大きくするか、文字を小さく（Ctrl と -）してから読む:")
+            print(qr.render(qr.make(url), compact=compact))
+            print("読めないときは、この URL をスマホで開く:")
+        else:
+            print("この URL をスマホで開く（1回開けば覚える。人に見せない）:")
+        print(url)
     else:
         print("トークン（人に見せない）: %s" % token)
     return 0
