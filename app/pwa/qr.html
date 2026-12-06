@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>スマホで読む QR</title>
+<style>
+  body { font-family: system-ui, sans-serif; text-align: center; margin: 24px; color: #111; background: #fff; }
+  #qr svg { width: min(80vw, 420px); height: auto; }
+  .note { color: #555; font-size: 0.9em; }
+  #msg { color: #b00020; }
+</style>
+</head>
+<body>
+<main>
+  <h1>スマホのカメラで読んでください</h1>
+  <div id="qr" role="img" aria-label="ログイン用の QR コード"></div>
+  <p id="msg" hidden></p>
+  <p class="note">読んだら、このタブを閉じてください。この画面は人に見せないでください。</p>
+</main>
+<!-- QR の部品: qrcode-generator（MIT、Kazuhiko Arase）。外のサーバは使わない -->
+<script src="vendor/qrcode.js"></script>
+<script>
+  // SSH の `tokens add` が出す URL（…/pwa/qr.html#token=…）を、パソコンのブラウザで開く。
+  // トークンは # の後ろにあるので、サーバには送られない（アクセスログにも残らない）。
+  // このページは、スマホで開く URL（…/pwa/#token=…）を QR にして描くだけ。この端末ではログインしない。
+  (function () {
+    var m = /^#token=([A-Za-z0-9_-]{20,})$/.exec(location.hash);
+    var target = m ? new URL("./", location.href) : null;
+    // アドレス欄と履歴からトークンを消す（開き直すと出ないので、そのときは SSH で作り直す）
+    history.replaceState(null, "", location.pathname);
+    var msg = document.getElementById("msg");
+    if (!m) {
+      document.querySelector("h1").textContent = "QR を出せませんでした";
+      msg.textContent = "URL が途中で切れているか、開き直したため消えています。SSH の画面に出た URL を、最後まで全部コピーして開いてください。";
+      msg.hidden = false;
+      return;
+    }
+    target.hash = "token=" + m[1];
+    var q = qrcode(0, "M");
+    q.addData(target.href);
+    q.make();
+    document.getElementById("qr").innerHTML = q.createSvgTag({ cellSize: 8, margin: 4 });
+  })();
+</script>
+</body>
+</html>

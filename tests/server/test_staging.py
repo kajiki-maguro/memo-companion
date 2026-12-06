@@ -173,12 +173,14 @@ class SakuraTest(unittest.TestCase):
             orig = sakura.ROOT
             sakura.ROOT = Path(d)
             try:
-                page = s.token("テスト端末", open_browser=False)
+                page = s.token("test-device", open_browser=False)
             finally:
                 sakura.ROOT = orig
             text = page.read_text(encoding="utf-8")
-        self.assertIn("python3 -B -m memoserver.tokens add 'テスト端末' https://example.sakura.ne.jp/memo-staging/pwa/",
+        self.assertIn("python3 -B -m memoserver.tokens add test-device https://example.sakura.ne.jp/memo-staging/pwa/ --no-qr",
                       r.calls[0][1])
+        with self.assertRaises(sakura.SakuraError):  # 名前は英数字だけ（SSH の画面からの日本語が通らないことがあった）
+            s.token("テスト端末", open_browser=False)
         self.assertIn(json.dumps(url), text)
         self.assertIn("var qrcode = function", text)  # QR の部品を中に入れる（外のサーバを使わない）
         self.assertFalse(any(url in line for line in out))

@@ -7,13 +7,21 @@
 tokens.txt には、トークンそのものではなく SHA-256 のハッシュを書く（ファイルが漏れても使えない）。
 1行1端末: `ハッシュ<TAB>端末の名前<TAB>作った日時`。取り消すときは、その行を消す。
 
-QR での導入ができるまでは、SSH で次を実行して作る（表示された URL をスマホで開く）:
+最初の端末は、SSH で次を実行して作る。端末の名前は英数字（と空白・`-` `_` `.`）だけにする
+（SSH の画面からの日本語は、文字コードの設定によって通らないことがあったため）:
 
-    cd ~/www/memo/api && python3 -B -m memoserver.tokens add "わたしのiPhone" https://example.sakura.ne.jp/memo/pwa/
+    cd ~/www/memo/api && python3 -B -m memoserver.tokens add "my-iphone" https://example.sakura.ne.jp/memo/pwa/
+
+出てきた `…/pwa/qr.html#token=…` をパソコンのブラウザで開くと、QR が出るので、スマホのカメラで読む。
+トークンは `#` の後ろにあるので、サーバには送られない（qr.html はブラウザの中で QR を描くだけ）。
+SSH の画面に QR を描く方式は、端末の大きさ・フォント・色の扱いで読めないことがあったのでやめた（2026-12-06）。
+
+`--no-qr` を付けると、スマホで直接開く URL（`…/pwa/#token=…`）を出す（tools/sakura.py は手元で QR を作るので付ける）。
 """
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import sys
 from datetime import datetime
@@ -21,6 +29,7 @@ from datetime import datetime
 from .store import data_dir
 
 FILE = "tokens.txt"
+LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}\Z")  # 新しく作る端末の名前（取り消しは前の名前も受け付ける）
 
 
 def _hash(token):
@@ -89,12 +98,15 @@ def revoke(root, label):
     return removed
 
 
-USAGE = ("使い方: python3 -B -m memoserver.tokens add 端末の名前 [PWA の URL]\n"
+USAGE = ("使い方: python3 -B -m memoserver.tokens add 端末の名前 [PWA の URL] [--no-qr]\n"
          "        python3 -B -m memoserver.tokens list\n"
-         "        python3 -B -m memoserver.tokens revoke 端末の名前")
+         "        python3 -B -m memoserver.tokens revoke 端末の名前\n"
+         "端末の名前は英数字（と空白・- _ .）で40文字まで。例: my-iphone")
 
 
 def main(argv):
+    direct = "--no-qr" in argv
+    argv = [a for a in argv if a != "--no-qr"]
     if argv[:1] == ["list"]:
         items = devices(data_dir())
         for label, at in items:
@@ -108,10 +120,18 @@ def main(argv):
     if len(argv) < 2 or argv[0] != "add":
         print(USAGE)
         return 2
+    if not LABEL.match(argv[1]):
+        print("端末の名前は英数字（と空白・- _ .）で40文字までにしてください。例: my-iphone")
+        return 2
     token = add(data_dir(), argv[1])
     if len(argv) >= 3:
-        print("この URL をスマホで開く（1回開けば覚える。人に見せない）:")
-        print("%s#token=%s" % (argv[2].rstrip("/") + "/", token))
+        base = argv[2].rstrip("/") + "/"
+        if direct:
+            print("この URL をスマホで開く（1回開けば覚える。人に見せない）:")
+            print("%s#token=%s" % (base, token))
+        else:
+            print("この URL をパソコンのブラウザで開くと、QR が出ます。スマホのカメラで読んでください（人に見せない）:")
+            print("%sqr.html#token=%s" % (base, token))
     else:
         print("トークン（人に見せない）: %s" % token)
     return 0

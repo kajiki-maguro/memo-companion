@@ -56,9 +56,9 @@ PWA は、自分と同じサーバの `../api/memos.cgi` に送ります（`app/
 ## サーバに置いて確かめる（作者用。導入の手順書は QR での導入ができてから）
 1. 手元で `python tools/make_zip.py` を実行して、`dist/memo-companion.zip` を作る。
 2. ファイルマネージャで公開フォルダに上げて展開する。`memo/api/memos.cgi` が 755 になっていることを確かめる。
-3. SSH で端末のトークンを作る。表示された URL をスマホで開く（`#token=` は1回で覚え、URL からは消える）。
+3. SSH で端末のトークンを作る（端末の名前は英数字だけ）。出てきた `…/pwa/qr.html#token=…` をパソコンのブラウザで開くと QR が出るので、スマホのカメラで読む（`#token=` は1回で覚え、URL からは消える）。トークンは `#` の後ろなのでサーバには送られず、`qr.html` はブラウザの中で QR を描くだけ。`--no-qr` を付けると、スマホで直接開く URL を出す。SSH の画面に QR を描く方式は、端末によって読めなかったのでやめた（2026-12-06）。
    ```sh
-   cd ~/www/memo/api && python3 -B -m memoserver.tokens add "テスト端末" https://<自分のドメイン>/memo/pwa/
+   cd ~/www/memo/api && python3 -B -m memoserver.tokens add "test-device" https://<自分のドメイン>/memo/pwa/
    ```
 4. PWA で1件記録する。時刻の横の ● が消えれば送れている。
 5. SSH で `cat ~/memo-companion-data/memos/$(date +%Y-%m).md` を見て、見出しと本文が入っていることを確かめる。
