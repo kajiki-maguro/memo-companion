@@ -25,7 +25,7 @@ export const ITEMS = [
   // ---- 手元の PC（sakura.py の出力を見る） ----
   { id: "S1", devices: ["pc"], title: "展開後の .cgi が 755 のまま",
     steps: [
-      "PowerShell で D:\\md_index\\memo-companion を開く",
+      "PowerShell で memo-companion のフォルダを開く",
       "python tools/sakura.py status を実行する",
       "[S1] の ask.cgi・me.cgi・memos.cgi が、3行とも -rwxr-xr-x で始まれば ○。1行でも違えば ×",
     ] },
